@@ -18,11 +18,11 @@ String localizedSkillDescription(
 
   switch (name.trim().toLowerCase()) {
     case 'office':
-      return '使用专用工具读取和搜索 PDF、Word 与 Excel 文件。先识别文档结构，再按需检索和读取；无需安装 LibreOffice、系统依赖或 OCR，适用于企业网络和离线环境。';
+      return '使用专用工具读取和搜索本轮上传的 PDF、Word 与 Excel 文件。按问题定位页码或工作表，再选择性读取。此技能提供工作步骤，不控制工具权限；不包含文档编辑、生成或 OCR，托管模式需要联网。';
     case 'memora-assistant':
       return '结合可用的个人记忆上下文和工具回答记忆海问题，不虚构来源。';
     case 'web-research':
-      return '仅在需要最新、易变化、较冷门，或用户明确要求联网的信息时使用网页搜索。';
+      return '在最新信息或外部证据有助于回答，或用户明确要求搜索时指导网页搜索。是否允许联网由联网开关控制。';
     default:
       return '由当前记忆海智能体提供的“$name”技能，具体能力以服务端配置为准。';
   }

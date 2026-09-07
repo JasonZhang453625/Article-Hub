@@ -1122,9 +1122,9 @@ class LocaleStrings {
     chatToolsImage: 'Image',
     chatToolsFile: 'File',
     chatToolsSkill: 'Skills',
-    chatSkillsTitle: 'Agent Skills',
+    chatSkillsTitle: 'Workflow Skills',
     chatSkillsSubtitle:
-        'Choose Skills provided by the active backend Agent revision.',
+        'Choose workflow guidance the model may load as needed. Deselecting a Skill does not disable tools; web access is controlled separately.',
     chatSkillsEmpty: 'The backend currently provides no selectable Skills.',
     chatSkillsUnavailable: 'Skills are available only in Hosted Agent mode.',
     chatHostedToolsLoading:
@@ -1502,8 +1502,8 @@ class LocaleStrings {
     chatToolsImage: '图片',
     chatToolsFile: '文件',
     chatToolsSkill: '技能',
-    chatSkillsTitle: '智能体技能',
-    chatSkillsSubtitle: '选择当前后端智能体版本提供的技能。',
+    chatSkillsTitle: '工作流技能',
+    chatSkillsSubtitle: '选择模型可按需加载的工作指导。取消技能不会关闭工具，联网权限由联网开关单独控制。',
     chatSkillsEmpty: '当前后端没有可选技能。',
     chatSkillsUnavailable: '技能仅在托管智能体模式下可用。',
     chatHostedToolsLoading: '正在连接记忆海智能体，连接完成后即可使用技能和联网搜索。',
