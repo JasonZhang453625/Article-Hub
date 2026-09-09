@@ -1,9 +1,25 @@
-# Memora Pi device-client tools (protocol v3)
+# Memora Pi device-client tools
 
 This document records the exact client-side contract. The backend harness
 document remains authoritative for the complete Pi loop and provider prompts.
 
-## Exact client prompt
+## Protocol scope (checked 2026-09-07)
+
+The current production client request path in `hosted_agent_service.dart` sends
+`protocol_version: 4` and `prompt_spec: memora.chat@2`, with structured question,
+history, knowledge mode, length, language and tool settings. Chat protocol v4,
+device-tool capabilities and sync protocol v3 are separate contracts.
+
+`rag_conversation_service.dart` prefers the structured Hosted chat stream. The
+prompt-asset description below applies to the legacy compatibility path, not
+the current v4 request body. Private history evidence or attachments disable
+web search in the v4 request. Model and tool availability must also pass
+`hosted_ai_capabilities.dart` validation; this document does not prove current
+server capabilities or authenticated acceptance.
+
+See [current implementation](CURRENT_STATUS.md) and [documentation index](README.md).
+
+## Legacy client prompt
 
 The Flutter asset `assets/prompts/chat/agent_system.txt` is sent only for a
 hosted, attachment-free protocol-v3 run. At runtime it substitutes:

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import '../../data/services/hosted_agent_service.dart';
+import 'chat_skill_text_field.dart';
 
 import '../../data/services/chat_attachment_service.dart';
 import '../../shared/utils/locale_strings.dart' show LocaleStrings;
 
 class ChatInputBar extends StatelessWidget {
   final TextEditingController controller;
+  final Future<HostedAgentSkillCatalog> Function()? loadSkills;
   final bool loading;
   final LocaleStrings s;
   final VoidCallback onSend;
@@ -24,6 +27,7 @@ class ChatInputBar extends StatelessWidget {
     required this.onSend,
     required this.onOpenTools,
     this.onStop,
+    this.loadSkills,
     this.focusNode,
     this.attachments = const [],
     this.onRemoveAttachment,
@@ -98,26 +102,11 @@ class ChatInputBar extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Expanded(
-                    child: TextField(
+                    child: ChatSkillTextField(
                       controller: controller,
                       focusNode: focusNode,
-                      // Auto-growing input: single line initially, expands up to
-                      // 5 lines as the user types, then scrolls internally.
-                      minLines: 1,
-                      maxLines: 5,
-                      keyboardType: TextInputType.multiline,
-                      decoration: InputDecoration(
-                        hintText: s.askHint,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
-                        filled: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 10,
-                        ),
-                      ),
+                      s: s,
+                      loadSkills: loadSkills,
                     ),
                   ),
                   const SizedBox(width: 4),

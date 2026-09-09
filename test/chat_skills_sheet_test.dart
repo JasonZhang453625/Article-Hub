@@ -5,121 +5,80 @@ import 'package:memora/features/chat/chat_skills_sheet.dart';
 import 'package:memora/shared/utils/locale_strings.dart';
 
 void main() {
-  testWidgets('selects only Skills from the backend catalog', (tester) async {
-    Set<String>? result;
-    const catalog = HostedAgentSkillCatalog(
-      resourceRevision: 12,
-      skills: [
-        HostedAgentSkill(name: 'research', description: 'Research workflow'),
-        HostedAgentSkill(name: 'summarize', description: 'Summarize material'),
-      ],
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: FilledButton(
-                onPressed: () async {
-                  result = await showModalBottomSheet<Set<String>>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => ChatSkillsSheet(
-                      s: LocaleStrings.of(2),
-                      loadCatalog: () async => catalog,
-                      initialSelection: const {'research'},
-                    ),
-                  );
-                },
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    expect(find.text('Agent revision 12'), findsOneWidget);
-    expect(find.text('1 of 2 selected'), findsOneWidget);
-    expect(
-      tester
-          .widget<Checkbox>(
-            find.byKey(const ValueKey('chat-skill-checkbox-research')),
-          )
-          .value,
-      isTrue,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('chat-skills-clear')));
-    await tester.pump();
-    await tester.tap(
-      find.byKey(const ValueKey('chat-skill-checkbox-summarize')),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('chat-skills-apply')));
-    await tester.pumpAndSettle();
-
-    expect(result, {'summarize'});
-  });
-
-  testWidgets('Chinese descriptions use fixed collapsed rows and expand', (
+  testWidgets('only title and skill rows; selecting a row returns that skill', (
     tester,
   ) async {
-    const catalog = HostedAgentSkillCatalog(
-      resourceRevision: 1,
-      skills: [
-        HostedAgentSkill(
-          name: 'office',
-          description:
-              'Use dedicated tools for PDF, Word, and Excel files. Discover structure first, search before reading full documents, then read selectively.',
-        ),
-        HostedAgentSkill(
-          name: 'memora-assistant',
-          description: 'Answer Memora questions using personal memory.',
-        ),
-      ],
-    );
-
+    HostedAgentSkill? selected;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => Scaffold(
-            body: FilledButton(
-              onPressed: () => showModalBottomSheet<Set<String>>(
-                context: context,
-                isScrollControlled: true,
-                builder: (_) => ChatSkillsSheet(
-                  s: LocaleStrings.of(1),
-                  loadCatalog: () async => catalog,
-                  initialSelection: null,
-                ),
-              ),
-              child: const Text('打开'),
+            body: TextButton(
+              onPressed: () async {
+                selected = await showModalBottomSheet<HostedAgentSkill>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => ChatSkillsSheet(
+                    s: LocaleStrings.of(1),
+                    loadCatalog: () async => const HostedAgentSkillCatalog(
+                      resourceRevision: 2,
+                      skills: [
+                        HostedAgentSkill(
+                          name: 'office',
+                          description: 'Read documents',
+                        ),
+                        HostedAgentSkill(
+                          name: 'writing',
+                          description: 'Writing workflow',
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              child: const Text('open'),
             ),
           ),
         ),
       ),
     );
-
-    await tester.tap(find.text('打开'));
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-
-    expect(find.text('智能体版本 1'), findsOneWidget);
-    expect(find.textContaining('Use dedicated tools'), findsNothing);
-    final office = find.byKey(const ValueKey('chat-skill-office'));
-    final assistant = find.byKey(const ValueKey('chat-skill-memora-assistant'));
-    expect(tester.getSize(office).height, tester.getSize(assistant).height);
-    expect(tester.getSize(office).height, 84);
-
-    await tester.tap(office);
+    expect(find.text('技能'), findsOneWidget);
+    expect(find.byType(Checkbox), findsNothing);
+    for (final label in ['全选', '清空', '应用', '取消', '智能体版本 2']) {
+      expect(find.text(label), findsNothing);
+    }
+    expect(find.byKey(const ValueKey('chat-skill-office')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-skill-writing')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-skill-office')));
     await tester.pumpAndSettle();
-    expect(tester.getSize(office).height, greaterThan(84));
-    expect(
-      tester.widget<Text>(find.textContaining('使用专用工具读取和搜索')).maxLines,
-      isNull,
+    expect(selected?.name, 'office');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed catalog can be retried', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatSkillsSheet(
+            s: LocaleStrings.of(1),
+            loadCatalog: () async {
+              if (++calls == 1) throw Exception('offline');
+              return const HostedAgentSkillCatalog(
+                resourceRevision: 2,
+                skills: [],
+              );
+            },
+          ),
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-skills-retry')));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text(LocaleStrings.of(1).chatSkillsEmpty), findsOneWidget);
   });
 }

@@ -1,11 +1,11 @@
-﻿# 记忆海
+# 记忆海
 
 **仿生记忆提取 · AI 信息强化 · Agent-friendly 知识存储**
 
 > 一键分享即知识化。对话即联想检索。原文始终可追溯。<br>
 > One share to know. One question to recall. Every answer traceable to its source.
 
-[中文](#中文) · [English](#english) · [产品文档 / Product docs](docs/OVERVIEW.md)
+[中文](#中文) · [English](#english) · [产品文档 / Product docs](docs/README.md)
 
 ---
 
@@ -120,7 +120,7 @@ dart run tools/release_pipeline.dart "type(scope): description"
 ### 自动整理，但保留用户控制
 
 - AI 标签可以自动写入，用户仍可编辑。
-- AI 直接把新文章自动分类到合适的文件夹，匹配不到现有文件夹时自动创建新文件夹。
+- Hosted v4 提供文件夹建议，由用户确认；BYOK 可自动归类，必要时创建文件夹。
 - 进程页可以看到正在处理与失败的条目，从知识库切换文件夹查看时支持当前过滤可视化。
 - 支持标签、备注、收藏、文件夹、嵌套文件夹、自定义筛选和全文字段搜索。
 
@@ -147,6 +147,8 @@ dart run tools/release_pipeline.dart "type(scope): description"
 - 向量索引属于可重建数据，不作为核心备份内容。
 
 ### 记忆共享
+
+当前提供 JSON 备份恢复；社区共享与通用 Agent 记忆包是产品方向，完整备份含 Key，不应直接公开。
 
 记忆不应该只锁在一人之脑。
 
@@ -196,7 +198,7 @@ RAG 流程先在本地召回，再把候选记忆交给聊天模型。回答中�
 | 模块 | 已实现能力 |
 |---|---|
 | 收集 | 单 URL、批量 URL、剪贴板检测、Android 分享 |
-| 知识化 | 元数据（含封面回退）、正文、AI 记忆、自动标签、自动文件夹分类（必要时新建文件夹） |
+| 知识化 | 元数据（含封面回退）、正文、AI 记忆、自动标签、文件夹整理（Hosted 建议确认；BYOK 可自动新建） |
 | 可靠性 | 进程页、阶段状态、错误展示、重试、HTTP → WebView 兜底 |
 | 知识库 | 搜索、来源筛选、标签、备注、收藏、文件夹、嵌套文件夹、当前文件夹过滤 chip |
 | 检索 | 本地向量索引、余弦相似度、关键词降级 |
@@ -246,7 +248,7 @@ lib/
 
 ## 本地运行
 
-需要 Flutter 和 Dart 3.11 或更高版本。
+Dart SDK 约束为 `^3.11.1`；当前发布 CI 使用 Flutter `3.41.4`，以 `pubspec.yaml` 和工作流为准。
 
 ```bash
 flutter pub get
@@ -296,6 +298,9 @@ flutter test
 - API Key 保存在本机 Hive 设置中，不进入账号同步；用户主动导出的完整 JSON 备份包含 Key，应视为敏感文件。
 
 ## 文档
+
+- [文档导航](docs/README.md)
+- [当前实现基线与验证范围](docs/CURRENT_STATUS.md)
 
 - [Agent 项目与迭代说明](AGENTS.md)
 - [产品概览](docs/OVERVIEW.md)
@@ -392,7 +397,7 @@ Articles, summaries, organization data, processing state, and vector indexes are
 ### Automated organization with user control
 
 - AI-generated tags are editable.
-- AI directly classifies new articles into the best matching folder, creating a new folder when none of the existing ones fit.
+- Hosted v4 proposes a folder for confirmation; BYOK can assign an existing folder or create one.
 - The Progress tab shows in-flight and failed items; the Knowledge tab shows a folder-filter chip when a folder filter is active.
 - Includes tags, notes, favorites, folders, nested folders, custom filters, and local search.
 
@@ -419,6 +424,8 @@ Articles, summaries, organization data, processing state, and vector indexes are
 - Vector indexes are treated as rebuildable derived data.
 
 ### Memory sharing
+
+JSON backup/restore is implemented. Community sharing and portable Agent packages remain product directions; full backups contain provider keys and are not public sharing packages.
 
 Knowledge shouldn't stay locked in one mind.
 
@@ -468,7 +475,7 @@ RAG queries retrieve locally before calling the chat model. Citation numbers are
 | Area | Implemented |
 |---|---|
 | Capture | Single URL, bulk URLs, clipboard detection, Android sharing |
-| Processing | Metadata (with cover-image fallback), content, AI summary, auto tags, auto folder classification (creates folders on demand) |
+| Processing | Metadata (with cover-image fallback), content, AI summary, auto tags, folder organization (Hosted suggestions; BYOK automatic assignment) |
 | Reliability | Progress tab, persisted stages, errors, retries, HTTP-to-WebView fallback |
 | Library | Search, source filters, tags, notes, favorites, nested folders, active folder-filter chip |
 | Retrieval | Local vector index, cosine similarity, keyword fallback |
@@ -518,7 +525,7 @@ lib/
 
 ## Getting Started
 
-Flutter with Dart 3.11 or later is required.
+The Dart SDK constraint is ^3.11.1; release CI currently pins Flutter 3.41.4.
 
 ```bash
 flutter pub get

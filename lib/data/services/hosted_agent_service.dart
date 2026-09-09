@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../config/backend_config.dart';
+import '../../shared/utils/skill_mentions.dart';
 import '../models/ai_image_input.dart';
 import '../models/ai_file_attachment_input.dart';
 import '../models/ai_text_attachment_input.dart';
@@ -1393,7 +1394,18 @@ class HostedAgentService {
         normalizedFiles.isNotEmpty ||
         images.isNotEmpty;
     final effectiveWebSearch = hasPrivateEvidence ? false : webSearch;
-    final normalizedSkills = _validatedSelectedSkills(enabledSkills);
+    var normalizedSkills = _validatedSelectedSkills(enabledSkills);
+    final mentionedNames = skillMentionNames(normalizedQuestion);
+    if (mentionedNames.isNotEmpty) {
+      final catalog = await fetchSkillCatalog();
+      final mentions = catalog.skills
+          .where((skill) => mentionedNames.contains(skill.name.toLowerCase()))
+          .map((skill) => skill.name)
+          .toList();
+      if (mentions.isNotEmpty) {
+        normalizedSkills = _validatedSelectedSkills(mentions);
+      }
+    }
     final thinking = _chatThinkingPayload();
     final requestBody = <String, dynamic>{
       'protocol_version': 4,

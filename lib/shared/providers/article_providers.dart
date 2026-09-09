@@ -1,3 +1,4 @@
+import '../../data/services/user_guide_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -21,6 +22,11 @@ import 'sync_providers.dart';
 
 final hiveInitProvider = FutureProvider<void>((ref) async {
   await Hive.initFlutter();
+  // Check before settings/repository providers create their boxes.
+  await UserGuideStore.initialize(
+    isNewInstall: !await Hive.boxExists('app_settings') &&
+        !await Hive.boxExists(HiveArticleRepository.boxName),
+  );
   if (!Hive.isAdapterRegistered(Article.typeId)) {
     Hive.registerAdapter(ArticleAdapter());
   }

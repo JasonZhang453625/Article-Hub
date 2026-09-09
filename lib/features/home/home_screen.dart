@@ -1,3 +1,5 @@
+import '../../shared/providers/user_guide_provider.dart';
+import '../guide/user_guide_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,6 +126,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
     final filteredArticles = ref.watch(filteredArticlesProvider);
+    final showGuide = ref.watch(showUserGuideProvider);
     final headerVisibilityAsync = ref.watch(homeHeaderVisibilityProvider);
     final showHeader = headerVisibilityAsync.maybeWhen(
       data: (isVisible) => isVisible,
@@ -180,7 +183,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                 ),
                 data: (articles) {
-                  if (articles.isEmpty) {
+                  if (articles.isEmpty && !showGuide) {
                     return EmptyState(message: s.noArticlesMatch);
                   }
                   return LayoutBuilder(
@@ -234,6 +237,7 @@ class _ArticleListView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final showGuide = ref.watch(showUserGuideProvider);
     return Stack(
       children: [
         RefreshIndicator(
@@ -244,9 +248,10 @@ class _ArticleListView extends ConsumerWidget {
             controller: scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(top: 8, bottom: 104),
-            itemCount: articles.length,
+            itemCount: articles.length + (showGuide ? 1 : 0),
             itemBuilder: (context, index) {
-              final article = articles[index];
+              if (showGuide && index == 0) return const UserGuideCard();
+              final article = articles[index - (showGuide ? 1 : 0)];
               final selectedId = isMasterDetail
                   ? ref.watch(selectedArticleIdProvider)
                   : null;

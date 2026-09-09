@@ -31,7 +31,6 @@ class ChatToolsSheet extends StatelessWidget {
   final VoidCallback? onAddImage;
   final VoidCallback? onAddFile;
   final VoidCallback? onOpenSkills;
-  final int? selectedSkillCount;
 
   const ChatToolsSheet({
     super.key,
@@ -47,7 +46,6 @@ class ChatToolsSheet extends StatelessWidget {
     this.onAddImage,
     this.onAddFile,
     this.onOpenSkills,
-    this.selectedSkillCount,
   });
 
   @override
@@ -102,9 +100,7 @@ class ChatToolsSheet extends StatelessWidget {
                   _ChatToolActionButton(
                     key: const ValueKey('chat-tools-skill-button'),
                     icon: Icons.auto_awesome_outlined,
-                    label: selectedSkillCount == null
-                        ? s.chatToolsSkill
-                        : '${s.chatToolsSkill} ($selectedSkillCount)',
+                    label: s.chatToolsSkill,
                     onTap: onOpenSkills,
                   ),
                 ],

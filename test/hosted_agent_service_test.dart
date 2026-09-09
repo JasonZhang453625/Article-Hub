@@ -13,6 +13,82 @@ import 'package:memora/data/services/auth_service.dart';
 import 'package:memora/data/services/hosted_agent_service.dart';
 
 void main() {
+  test(
+    'current-message skill mentions select catalog Skills on the v4 wire only',
+    () async {
+      final payloads = <Map<String, dynamic>>[];
+      var catalogCalls = 0;
+      final client = MockClient.streaming((request, body) async {
+        if (request.url.path == '/ai/agent/skills') {
+          catalogCalls++;
+          return http.StreamedResponse(
+            Stream.value(
+              utf8.encode(
+                jsonEncode({
+                  'schemaVersion': 1,
+                  'resourceRevision': 2,
+                  'skills': [
+                    {'name': 'office', 'description': 'Read documents'},
+                  ],
+                }),
+              ),
+            ),
+            200,
+          );
+        }
+        if (request.method == 'POST') {
+          payloads.add(
+            jsonDecode(await body.bytesToString()) as Map<String, dynamic>,
+          );
+          return http.StreamedResponse(
+            Stream.value(utf8.encode('{"id":"run-mention","status":"queued"}')),
+            202,
+          );
+        }
+        return http.StreamedResponse(
+          Stream.value(
+            utf8.encode(
+              'id: 1\nevent: agent\ndata: {"type":"run.result","runId":"run-mention","answer":"Done","sources":[]}\n\n',
+            ),
+          ),
+          200,
+          headers: {'content-type': 'text/event-stream'},
+        );
+      });
+      final service = HostedAgentService(
+        getSession: () => _session(_jwt('active')),
+        refreshSession: () async => null,
+        model: 'mimo-v2.5',
+      );
+      await http.runWithClient(() async {
+        for (final question in [
+          '请 @office 读取文件',
+          '普通问题',
+          'mail@office.com',
+          '@unknown 问题',
+        ]) {
+          await service
+              .chatStreamV4(
+                question: question,
+                knowledgeMode: HostedChatKnowledgeMode.hybrid,
+                length: HostedChatLength.concise,
+                language: HostedChatLanguage.followUser,
+                webSearch: false,
+                localKnowledge: false,
+                idempotencyKey: 'mention-${payloads.length}',
+              )
+              .toList();
+        }
+      }, () => client);
+      expect(payloads.first['skills'], ['office']);
+      expect(payloads.first['question'], '请 @office 读取文件');
+      expect(payloads.first['web_search'], false);
+      for (final payload in payloads.skip(1)) {
+        expect(payload.containsKey('skills'), isFalse);
+      }
+      expect(catalogCalls, 2);
+    },
+  );
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('maps Memora language settings to the hosted chat wire', () {

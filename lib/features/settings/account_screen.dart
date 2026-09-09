@@ -1,3 +1,4 @@
+import '../../shared/widgets/account_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -45,37 +46,7 @@ class AccountScreen extends ConsumerWidget {
                 child: Column(
                   children: [
                     const SizedBox(height: 8),
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [
-                            theme.colorScheme.primary,
-                            theme.colorScheme.primary.withValues(alpha: 0.6),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
-                      child: Center(
-                        child: isLoggedIn
-                            ? Text(
-                                (email ?? '?')[0].toUpperCase(),
-                                style: const TextStyle(
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.person_rounded,
-                                size: 36,
-                                color: Colors.white,
-                              ),
-                      ),
-                    ),
+                    const AccountAvatar(size: 72),
                     const SizedBox(height: 12),
                     Text(
                       isLoggedIn && email != null ? email : s.accountTitle,

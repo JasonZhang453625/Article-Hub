@@ -40,6 +40,7 @@ import 'chat_history_drawer.dart';
 import 'chat_input_bar.dart';
 import 'chat_settings_sheet.dart';
 import 'chat_skills_sheet.dart';
+import '../../shared/utils/skill_mentions.dart';
 import 'chat_tools_sheet.dart';
 
 enum _ChatToolAction { image, file, skill }
@@ -664,10 +665,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     final hostedAgentForCreate = ref.read(hostedAgentServiceProvider);
     final usesHostedAgent = hostedAgentForCreate != null;
-    final selectedSkillNames = ref.read(chatSelectedSkillNamesProvider);
-    final enabledSkills = selectedSkillNames == null
-        ? null
-        : (selectedSkillNames.toList()..sort());
     final agentClientTools = usesHostedAgent
         ? ref.read(hostedAgentClientToolsCapabilitiesProvider)
         : null;
@@ -996,7 +993,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 currentUser: userMessage,
                 history: history,
               ),
-          enabledSkills: enabledSkills,
         ),
         onDelta: publishDelta,
         onAgentEvent: publishAgentEvent,
@@ -1733,7 +1729,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ? sheetRef.watch(hostedAiCapabilitiesProvider)
               : null;
           final hostedAgent = sheetRef.watch(hostedAgentServiceProvider);
-          final selectedSkills = sheetRef.watch(chatSelectedSkillNamesProvider);
+
           final model = hosted
               ? (settings?.hostedChatModel ?? '')
               : (settings?.chatAiModel ?? '');
@@ -1764,7 +1760,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             onOpenSkills: hostedAgent == null
                 ? null
                 : () => Navigator.of(context).pop(_ChatToolAction.skill),
-            selectedSkillCount: selectedSkills?.length,
           );
         },
       ),
@@ -1799,18 +1794,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       return;
     }
-    final selected = await showModalBottomSheet<Set<String>>(
+    final selected = await showModalBottomSheet<HostedAgentSkill>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => ChatSkillsSheet(
         s: ref.read(stringsProvider),
         loadCatalog: hostedAgent.fetchSkillCatalog,
-        initialSelection: ref.read(chatSelectedSkillNamesProvider),
       ),
     );
     if (!mounted || selected == null) return;
-    ref.read(chatSelectedSkillNamesProvider.notifier).state = selected;
+    _controller.value = insertSkillMention(_controller.value, selected.name);
+    _inputFocusNode.requestFocus();
   }
 
   void _showChatSettings() {
@@ -2219,6 +2214,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ),
                   ChatInputBar(
                     controller: _controller,
+                    loadSkills: ref
+                        .watch(hostedAgentServiceProvider)
+                        ?.fetchSkillCatalog,
                     focusNode: _inputFocusNode,
                     loading: _loading || chatUnavailable,
                     s: s,

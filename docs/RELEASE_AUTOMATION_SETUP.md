@@ -30,8 +30,8 @@ sudo -u memora-deploy chmod 600 ~memora-deploy/.ssh/authorized_keys
 
 | Secret | 值 |
 |---|---|
-| `APK_DEPLOY_HOST` | `47.103.95.241` |
-| `APK_DEPLOY_PORT` | `22` |
+| `APK_DEPLOY_HOST` | `<deploy-host>` |
+| `APK_DEPLOY_PORT` | 部署 SSH 端口 |
 | `APK_DEPLOY_USER` | `memora-deploy` |
 | `APK_DEPLOY_SSH_KEY` | `~/.ssh/memora_actions` **私钥全文**（含 `-----BEGIN OPENSSH PRIVATE KEY-----`） |
 | `APK_DEPLOY_KNOWN_HOSTS` | 服务器完整 known_hosts 行（见下方，需人工核验指纹） |
@@ -42,7 +42,7 @@ sudo -u memora-deploy chmod 600 ~memora-deploy/.ssh/authorized_keys
 
 ```bash
 # 本地：用 actions 私钥测试连接（已知主机后）
-ssh -i ~/.ssh/memora_actions -p <端口> memora-deploy@47.103.95.241 'echo ok'
+ssh -i ~/.ssh/memora_actions -o BatchMode=yes -o StrictHostKeyChecking=yes -p <端口> <deploy-user>@<deploy-host> 'echo ok'
 ```
 
 ## 服务器端脚本安装
@@ -53,9 +53,16 @@ ssh -i ~/.ssh/memora_actions -p <端口> memora-deploy@47.103.95.241 'echo ok'
 sudo install -m 0755 deploy/memora-deploy-landing /usr/local/bin/memora-deploy-landing
 ```
 
-脚本默认路径已对齐服务器实际（`/opt/memora-landing-page`、`/opt/memora-landing`），无需额外环境变量。
+此脚本用于相应的独立 Landing 部署流程；使用前核对该仓库工作流和服务器配置。当前 App release.yml 会独立 checkout Landing 仓库，构建后同步 dist 到 /opt/memora-landing，不依赖主仓库 gitlink 对应的提交。
 
-## 触发验证
+## 发布与验证
 
-1. **APK 线**：`/build` 或手动 `git tag v2.1.6 && git push origin v2.1.6`，确认 Actions run 全绿，`latest.json` / `latest.apk` 公网可下载。
-2. **Landing 线**：`cd landing-page && git push origin master`，确认 deploy.yml 触发、服务器 dist 更新。
+配置好的本机工作区使用 `build-pipeline` 技能及 `dart run tools/release_pipeline.dart "type(scope): description"`。包装脚本与技能是机器本地忽略文件；干净 clone 应先阅读受跟踪的 `tools/release.dart`，该工具会修改版本、提交、打标签并可能推送，不能作为只读检查执行。
+
+CI 由新版本的 `vMAJOR.MINOR.PATCH` 标签触发，负责分析、全量测试、签名构建、GitHub Release、国内下载激活及 Landing 部署。不要复用已发布标签。Android build number 为 `MAJOR * 10000 + MINOR * 100 + PATCH`，minor 和 patch 均在 0–99 内。
+
+发布后执行 `dart run tools/verify_release.dart <version> --wait-ci`；下载契约见 [APK 文档](APK_DISTRIBUTION_SERVER.md)。验证通过后另行记录真实设备安装/升级结果。
+
+服务器路由从机器本地 `.codex/access.local.md` 获取；本页只保留占位符。这里只更新说明，不表示环境已配置或发布已执行。
+
+[返回文档导航](README.md)

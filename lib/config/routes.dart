@@ -4,6 +4,7 @@ import '../data/models/passage.dart';
 import '../features/article_resolver.dart';
 import '../features/chat/chat_screen.dart';
 import '../features/home/home_screen.dart';
+import '../features/guide/user_guide_screen.dart';
 import '../features/add_passage/add_passage_screen.dart';
 import '../features/inbox/inbox_screen.dart';
 import '../features/reader/reader_screen.dart';
@@ -31,6 +32,7 @@ class AppRoutes {
   static const String settingsOperations = '/settings/operations';
   static const String settingsOther = '/settings/other';
   static const String sourcePlatforms = '/settings/source-platforms';
+  static const String userGuide = '/guide';
   static const String settingsAccount = '/settings/account';
   static const String settingsLogin = '/settings/login';
   static const String settingsSyncConflicts = '/settings/sync-conflicts';
@@ -243,6 +245,11 @@ final appRouter = GoRouter(
       path: AppRoutes.settingsOther,
       pageBuilder: (context, state) =>
           _buildPage(state: state, child: const OtherScreen()),
+    ),
+    GoRoute(
+      path: AppRoutes.userGuide,
+      pageBuilder: (context, state) =>
+          _buildPage(state: state, child: const UserGuideScreen()),
     ),
     GoRoute(
       path: AppRoutes.settingsAccount,

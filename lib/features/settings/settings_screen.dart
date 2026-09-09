@@ -1,3 +1,4 @@
+import '../guide/user_guide_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -112,6 +113,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   isDark: isDark,
                   theme: theme,
                   onTap: () => context.push(AppRoutes.settingsOther),
+                ),
+                const SizedBox(height: 12),
+                NavTile(
+                  icon: Icons.menu_book_outlined,
+                  title: userGuideLabel(s.isChinese),
+                  subtitle: userGuideTitle(s.isChinese),
+                  cardColor: cardColor,
+                  outlineColor: outlineColor,
+                  isDark: isDark,
+                  theme: theme,
+                  onTap: () => context.push(AppRoutes.userGuide),
                 ),
                 const SizedBox(height: 12),
                 if (updateSupported) ...[
