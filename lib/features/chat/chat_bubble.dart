@@ -191,6 +191,8 @@ class ChatBubble extends ConsumerWidget {
             blockSpacing: 18,
             pPadding: const EdgeInsets.only(bottom: 12),
             horizontalRuleDecoration: const BoxDecoration(),
+            codeblockPadding: EdgeInsets.zero,
+            codeblockDecoration: const BoxDecoration(),
             // Intrinsic columns opt Markdown tables into flutter_markdown's
             // dedicated horizontal viewport. Long AI-generated tables can
             // then scroll sideways without widening the whole conversation.
@@ -236,7 +238,9 @@ class ChatBubble extends ConsumerWidget {
             ),
             code: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurface,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              backgroundColor: theme.brightness == Brightness.dark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : const Color(0xFF10273F).withValues(alpha: 0.06),
               fontFamily: 'monospace',
               fontSize: 14,
             ),
@@ -506,14 +510,14 @@ class _CodeBlockState extends State<_CodeBlock> {
     );
 
     return Padding(
-      // Paragraphs have a 12px trailing gap. Keep the code card 3px below
-      // its preceding paragraph, so the visible gap is 15px; use 15px below
-      // the card before the following paragraph.
-      padding: const EdgeInsets.only(top: 3, bottom: 15),
+      // Reserve clean vertical margin inside flutter_markdown's pre container
+      // so the rounded-rectangle GlassCard and its drop shadow render cleanly
+      // with zero white outer box.
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
       child: GlassCard(
         borderRadius: 18.0,
         padding: EdgeInsets.zero,
-        tintColor: dark ? const Color(0xFF1A232E) : const Color(0xFFF6F9FC),
+        tintColor: dark ? const Color(0xFF1A232E) : const Color(0xFFEBF2F7),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(18.0),
           child: Column(

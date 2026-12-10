@@ -201,7 +201,7 @@ void main() {
     expect(router.routeInformationProvider.value.uri.path, '/inbox');
   });
 
-  testWidgets('hides the inbox and restores navigation after keyboard closes', (
+  testWidgets('hides the inbox and keeps navigation mounted while keyboard opens', (
     tester,
   ) async {
     final (router, _) = await _pumpShell(tester, hideInbox: true);
@@ -214,7 +214,7 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    expect(find.byType(GlassBottomNavigation), findsNothing);
+    expect(find.byType(GlassBottomNavigation), findsOneWidget);
     expect(find.byKey(const ValueKey('/settings')), findsOneWidget);
 
     tester.view.resetViewInsets();

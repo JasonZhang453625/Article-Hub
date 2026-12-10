@@ -132,4 +132,65 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-send-button')));
     expect(stops, 1);
   });
+
+  testWidgets(
+    'composer uses a single border and clamps above bottom navigation when keyboard dismisses',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+
+      Widget buildWithInsets(double keyboardInset) {
+        return MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(390, 844),
+              padding: const EdgeInsets.only(bottom: 86),
+              viewInsets: EdgeInsets.only(bottom: keyboardInset),
+            ),
+            child: Scaffold(
+              resizeToAvoidBottomInset: false,
+              body: Column(
+                children: [
+                  const Expanded(child: SizedBox.shrink()),
+                  ChatInputBar(
+                    controller: controller,
+                    loading: false,
+                    s: LocaleStrings.of(2),
+                    onSend: () {},
+                    onOpenTools: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(buildWithInsets(0));
+      final input = tester.widget<TextField>(
+        find.byKey(const ValueKey('chat-input-field')),
+      );
+      expect(input.decoration?.border, InputBorder.none);
+      expect(input.decoration?.filled, isFalse);
+
+      final restingBottomY = tester
+          .getBottomLeft(find.byKey(const ValueKey('chat-send-button')))
+          .dy;
+
+      // Keyboard rises above nav bar -> composer lifts.
+      await tester.pumpWidget(buildWithInsets(260));
+      final raisedBottomY = tester
+          .getBottomLeft(find.byKey(const ValueKey('chat-send-button')))
+          .dy;
+      expect(raisedBottomY, lessThan(restingBottomY));
+
+      // Keyboard partially dismissed below nav bar height -> composer clamps
+      // cleanly at restingBottomY and never dips past the dock.
+      await tester.pumpWidget(buildWithInsets(40));
+      final clampedBottomY = tester
+          .getBottomLeft(find.byKey(const ValueKey('chat-send-button')))
+          .dy;
+      expect(clampedBottomY, restingBottomY);
+    },
+  );
 }

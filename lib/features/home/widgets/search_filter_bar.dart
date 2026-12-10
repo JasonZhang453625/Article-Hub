@@ -93,13 +93,15 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
           ),
         ),
         SizedBox(
+          // Reserve extra bottom clearance inside the horizontal scroll view so
+          // the selected Liquid Glass chip's drop shadow is never clipped.
           height: math.max(
-            48.0,
-            30 + MediaQuery.textScalerOf(context).scale(13) * 1.2,
+            66.0,
+            48 + MediaQuery.textScalerOf(context).scale(13) * 1.2,
           ),
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
             children: [
               _SourceChip(
                 label: s.filterAll,
@@ -136,7 +138,7 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 6,
-                  vertical: 12,
+                  vertical: 10,
                 ),
                 child: Container(
                   width: 1,
@@ -197,7 +199,7 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
                 orElse: () => <Widget>[],
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: GlassButton(
                   material: GlassMaterial.clear,
                   size: GlassButtonSize.sm,
@@ -301,7 +303,7 @@ class _SourceChip extends StatelessWidget {
       selected: isSelected,
       button: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: isSelected
             ? GlassButton(
                 material: GlassMaterial.tinted,

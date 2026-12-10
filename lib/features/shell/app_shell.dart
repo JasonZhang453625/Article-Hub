@@ -235,10 +235,13 @@ class _MobileShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return GlassBackdropGroup(
       child: Scaffold(
-        extendBody: showContentBehindNavigation && !keyboardVisible,
+        // Keep the floating Liquid Glass navigation bar permanently mounted
+        // and stationary behind the OS keyboard so closing the keyboard never
+        // drops the chat composer past the dock or flashes the bar.
+        resizeToAvoidBottomInset: false,
+        extendBody: showContentBehindNavigation,
         body: GlassBackdropSource(
           repaintToken: currentIndex,
           child: Column(
@@ -248,31 +251,28 @@ class _MobileShell extends StatelessWidget {
             ],
           ),
         ),
-        bottomNavigationBar: Offstage(
-          offstage: keyboardVisible,
-          child: GlassBottomNavigation(
-            selectedIndex: currentIndex,
-            onDestinationSelected: onDestinationSelected,
-            destinations: destinations.map((d) {
-              return NavigationDestination(
-                icon: d.badgeCount > 0
-                    ? Badge(
-                        isLabelVisible: true,
-                        label: Text('${d.badgeCount}'),
-                        child: Icon(d.icon),
-                      )
-                    : Icon(d.icon),
-                selectedIcon: d.badgeCount > 0
-                    ? Badge(
-                        isLabelVisible: true,
-                        label: Text('${d.badgeCount}'),
-                        child: Icon(d.selectedIcon),
-                      )
-                    : Icon(d.selectedIcon),
-                label: d.label,
-              );
-            }).toList(),
-          ),
+        bottomNavigationBar: GlassBottomNavigation(
+          selectedIndex: currentIndex,
+          onDestinationSelected: onDestinationSelected,
+          destinations: destinations.map((d) {
+            return NavigationDestination(
+              icon: d.badgeCount > 0
+                  ? Badge(
+                      isLabelVisible: true,
+                      label: Text('${d.badgeCount}'),
+                      child: Icon(d.icon),
+                    )
+                  : Icon(d.icon),
+              selectedIcon: d.badgeCount > 0
+                  ? Badge(
+                      isLabelVisible: true,
+                      label: Text('${d.badgeCount}'),
+                      child: Icon(d.selectedIcon),
+                    )
+                  : Icon(d.selectedIcon),
+              label: d.label,
+            );
+          }).toList(),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,7 +59,12 @@ void main() => print('hello');
     expect(find.textContaining(r'E = mc^2'), findsNothing);
     expect(find.textContaining(r'$100', findRichText: true), findsOneWidget);
 
-    // Code block uses rounded-rectangle GlassCard with language pill & copy GlassButton.
+    // Code block uses rounded-rectangle GlassCard with language pill & copy GlassButton,
+    // and flutter_markdown's pre wrapper adds no white box background.
+    final markdownBody = tester.widget<MarkdownBody>(find.byType(MarkdownBody));
+    final codeblockDecoration =
+        markdownBody.styleSheet?.codeblockDecoration as BoxDecoration?;
+    expect(codeblockDecoration?.color, isNull);
     final codeCard = tester.widget<GlassCard>(find.byType(GlassCard));
     expect(codeCard.borderRadius, 18.0);
     expect(find.text('DART'), findsOneWidget);

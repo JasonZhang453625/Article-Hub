@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../data/services/hosted_agent_service.dart';
 import 'chat_skill_text_field.dart';
@@ -38,16 +40,19 @@ class ChatInputBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final paddingBottom = MediaQuery.paddingOf(context).bottom;
+    // Clamp composer clearance above the persistent bottom navigation bar so
+    // dismissing the keyboard smoothly stops at the dock without dipping or
+    // flashing.
+    final restingBottom = paddingBottom > 0 ? paddingBottom + 4.0 : 8.0;
+    final effectiveBottom = math.max(viewInsetsBottom + 8.0, restingBottom);
     return Padding(
       padding: EdgeInsets.only(
         left: 16,
         right: 8,
         top: 6,
-        // When the bottom navigation bar is visible, Scaffold's extendBody
-        // passes its height through MediaQuery.padding.bottom so the 3
-        // independent controls float cleanly above it with zero divider bar.
-        bottom: bottomPadding > 0 ? bottomPadding + 4 : 8,
+        bottom: effectiveBottom,
       ),
       child: Center(
         child: ConstrainedBox(
@@ -92,16 +97,16 @@ class ChatInputBar extends StatelessWidget {
                       borderRadius: 24,
                       restHeight: 48,
                       canvasOverflow: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
-                        ),
-                        child: ChatSkillTextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          s: s,
-                          loadSkills: loadSkills,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: ChatSkillTextField(
+                            controller: controller,
+                            focusNode: focusNode,
+                            s: s,
+                            loadSkills: loadSkills,
+                          ),
                         ),
                       ),
                     ),
