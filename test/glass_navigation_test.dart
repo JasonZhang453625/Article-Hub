@@ -11,6 +11,7 @@ import 'package:memora/data/repositories/article_repository.dart';
 import 'package:memora/features/home/home_screen.dart';
 import 'package:memora/features/shell/app_shell.dart';
 import 'package:memora/features/shell/glass_bottom_navigation.dart';
+import 'package:memora/features/shell/glass_navigation_rail.dart';
 import 'package:memora/shared/providers/connectivity_provider.dart';
 import 'package:memora/shared/providers/home_navigation_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
@@ -263,6 +264,32 @@ void main() {
     expect(find.byKey(const ValueKey('home-add-button')), findsOneWidget);
   });
 
+  testWidgets('desktop shell renders vertical GlassNavigationRail with tap and drag', (
+    tester,
+  ) async {
+    final (router, _) = await _pumpShell(
+      tester,
+      size: const Size(1100, 780),
+    );
+    expect(find.byType(GlassNavigationRail), findsOneWidget);
+    expect(find.byType(GlassBottomNavigation), findsNothing);
+
+    await tester.tap(find.text('Memory'));
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/knowledge');
+
+    final start = tester.getCenter(find.text('Memory'));
+    final end = tester.getCenter(find.text('Settings'));
+    final drag = await tester.startGesture(start);
+    await drag.moveBy(const Offset(0, 20));
+    await tester.pump(const Duration(milliseconds: 16));
+    await drag.moveTo(end);
+    await tester.pump(const Duration(milliseconds: 16));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/settings');
+  });
+
   testWidgets('fragment shaders load and paint GlassButton & GlassSearchField cleanly', (
     tester,
   ) async {
@@ -354,9 +381,10 @@ Future<(GoRouter, ProviderContainer)> _pumpShell(
   bool hideInbox = false,
   bool reducedMotion = false,
   double textScale = 1,
+  Size size = const Size(360, 780),
 }) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(360, 780);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final router = GoRouter(

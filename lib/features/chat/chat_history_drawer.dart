@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/models/chat_thread.dart';
 import '../../shared/utils/locale_strings.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 class ChatHistoryDrawer extends StatelessWidget {
   // Flutter's Material drawer settles in 246 ms. Let that route finish
@@ -35,11 +36,19 @@ class ChatHistoryDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final screenWidth = MediaQuery.sizeOf(context).width;
+    final drawerBg = dark
+        ? const Color(0xFF151E28).withValues(alpha: 0.96)
+        : const Color(0xFFF6F9FC).withValues(alpha: 0.97);
 
     return Drawer(
       width: screenWidth < 420 ? screenWidth * 0.86 : 360,
-      backgroundColor: theme.colorScheme.surfaceContainerLow,
+      backgroundColor: drawerBg,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
+      ),
       // The Drawer's Material does not clip when no shape is set; clip the
       // whole surface so scrolled list content can never paint outside it.
       clipBehavior: Clip.hardEdge,
@@ -50,12 +59,12 @@ class ChatHistoryDrawer extends StatelessWidget {
             // Opaque header: the thread list scrolls *under* the
             // new-chat button, never over it.
             ColoredBox(
-              color: theme.colorScheme.surfaceContainerLow,
+              color: drawerBg,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 14, 10),
                     child: Row(
                       children: [
                         Expanded(
@@ -64,29 +73,48 @@ class ChatHistoryDrawer extends StatelessWidget {
                             style: theme.textTheme.titleLarge,
                           ),
                         ),
-                        IconButton(
+                        GlassButton(
                           key: const ValueKey('chat-sidebar-close-button'),
+                          iconOnly: true,
+                          dimension: 38,
+                          material: GlassMaterial.clear,
                           tooltip: MaterialLocalizations.of(
                             context,
                           ).closeButtonTooltip,
                           onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close_rounded),
+                          child: const Icon(Icons.close_rounded, size: 20),
                         ),
                       ],
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: FilledButton.tonalIcon(
-                      key: const ValueKey('chat-new-thread-button'),
-                      onPressed: enabled
-                          ? () => _startNewThread(context)
-                          : null,
-                      icon: const Icon(Icons.add_comment_outlined),
-                      label: Text(s.chatNew),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: GlassButton(
+                        key: const ValueKey('chat-new-thread-button'),
+                        dimension: 46,
+                        material: GlassMaterial.tinted,
+                        tintColor: dark
+                            ? const Color(0xFF00AEEF)
+                            : const Color(0xFF10273F),
+                        foregroundColor: Colors.white,
+                        onPressed: enabled
+                            ? () => _startNewThread(context)
+                            : null,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.add_comment_outlined, size: 19),
+                            const SizedBox(width: 8),
+                            Text(s.chatNew),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 12),
                 ],
               ),
             ),
@@ -118,73 +146,95 @@ class ChatHistoryDrawer extends StatelessWidget {
                           itemBuilder: (context, index) {
                             final thread = threads[index];
                             final isActive = thread.id == activeThreadId;
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 1,
+                            final tile = ListTile(
+                              key: ValueKey('chat-thread-${thread.id}'),
+                              dense: true,
+                              visualDensity: const VisualDensity(vertical: -1),
+                              selected: isActive,
+                              selectedTileColor: Colors.transparent,
+                              selectedColor: dark
+                                  ? Colors.white
+                                  : const Color(0xFF10273F),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
-                              child: ListTile(
-                                key: ValueKey('chat-thread-${thread.id}'),
-                                dense: true,
-                                visualDensity: const VisualDensity(
-                                  vertical: -1,
-                                ),
-                                selected: isActive,
-                                selectedTileColor:
-                                    theme.colorScheme.secondaryContainer,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                leading: Icon(
-                                  isActive
-                                      ? Icons.chat_rounded
-                                      : Icons.chat_bubble_outline_rounded,
-                                ),
-                                title: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        thread.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                              leading: Icon(
+                                isActive
+                                    ? Icons.chat_rounded
+                                    : Icons.chat_bubble_outline_rounded,
+                                size: 20,
+                              ),
+                              title: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      thread.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: isActive
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
                                       ),
                                     ),
-                                    if (thread.isPinned) ...[
-                                      const SizedBox(width: 6),
-                                      Icon(
-                                        Icons.push_pin_rounded,
-                                        key: ValueKey(
-                                          'chat-thread-pin-${thread.id}',
-                                        ),
-                                        size: 16,
-                                        color: theme.colorScheme.primary,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                subtitle: thread.lastMessagePreview.isEmpty
-                                    ? null
-                                    : Text(
-                                        thread.lastMessagePreview,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                trailing: IconButton(
-                                  tooltip: s.chatDelete,
-                                  icon: const Icon(
-                                    Icons.delete_outline_rounded,
                                   ),
-                                  onPressed: enabled
-                                      ? () => _confirmDelete(context, thread)
-                                      : null,
-                                ),
-                                onTap: enabled
-                                    ? () => _selectThread(context, thread.id)
-                                    : null,
-                                onLongPress: enabled
-                                    ? () => _showThreadActions(context, thread)
+                                  if (thread.isPinned) ...[
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.push_pin_rounded,
+                                      key: ValueKey(
+                                        'chat-thread-pin-${thread.id}',
+                                      ),
+                                      size: 16,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              subtitle: thread.lastMessagePreview.isEmpty
+                                  ? null
+                                  : Text(
+                                      thread.lastMessagePreview,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                              trailing: IconButton(
+                                tooltip: s.chatDelete,
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                onPressed: enabled
+                                    ? () => _confirmDelete(context, thread)
                                     : null,
                               ),
+                              onTap: enabled
+                                  ? () => _selectThread(context, thread.id)
+                                  : null,
+                              onLongPress: enabled
+                                  ? () => _showThreadActions(context, thread)
+                                  : null,
+                            );
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              child: isActive
+                                  ? GlassSurface(
+                                      material: GlassMaterial.tinted,
+                                      optics: GlassOptics.input(dark: dark),
+                                      tintColor: dark
+                                          ? const Color(0xFF243342)
+                                          : Colors.white,
+                                      borderRadius: 16,
+                                      restHeight: 52,
+                                      canvasOverflow: const EdgeInsets.fromLTRB(
+                                        10,
+                                        6,
+                                        10,
+                                        14,
+                                      ),
+                                      child: tile,
+                                    )
+                                  : tile,
                             );
                           },
                         ),

@@ -13,6 +13,7 @@ import '../../shared/providers/settings_providers.dart';
 import '../../shared/utils/breakpoints.dart';
 import '../../shared/widgets/glass_backdrop.dart';
 import 'glass_bottom_navigation.dart';
+import 'glass_navigation_rail.dart';
 import 'share_handler.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -297,29 +298,36 @@ class _DesktopShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       body: Row(
         children: [
-          NavigationRail(
+          GlassNavigationRail(
             selectedIndex: currentIndex,
             onDestinationSelected: onDestinationSelected,
-            labelType: NavigationRailLabelType.all,
-            backgroundColor: theme.colorScheme.surfaceContainerLowest,
-            leading: Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 8),
+            leading: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: dark ? 0.35 : 0.10),
+                    blurRadius: 12,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 child: Image.asset(
                   'assets/branding/memora_logo.png',
-                  width: 32,
-                  height: 32,
+                  width: 36,
+                  height: 36,
                   fit: BoxFit.cover,
                 ),
               ),
             ),
             destinations: destinations.map((d) {
-              return NavigationRailDestination(
+              return NavigationDestination(
                 icon: d.badgeCount > 0
                     ? Badge(
                         isLabelVisible: true,
@@ -334,11 +342,10 @@ class _DesktopShell extends StatelessWidget {
                         child: Icon(d.selectedIcon),
                       )
                     : Icon(d.selectedIcon),
-                label: Text(d.label),
+                label: d.label,
               );
             }).toList(),
           ),
-          const VerticalDivider(width: 1, thickness: 1),
           Expanded(
             child: Column(
               children: [
