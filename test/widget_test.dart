@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:memora/app.dart';
+import 'package:memora/features/shell/glass_bottom_navigation.dart';
 import 'package:memora/shared/providers/filter_providers.dart';
 import 'package:memora/shared/providers/home_navigation_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
@@ -45,7 +46,9 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(App)),
     );
-    final navigationBarRect = tester.getRect(find.byType(NavigationBar));
+    final navigationBarRect = tester.getRect(
+      find.byType(GlassBottomNavigation),
+    );
     final memoryButtonCenter = Offset(
       navigationBarRect.left + navigationBarRect.width * 0.375,
       navigationBarRect.center.dy,

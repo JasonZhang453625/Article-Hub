@@ -22,6 +22,7 @@ import 'package:memora/shared/providers/chat_providers.dart';
 import 'package:memora/shared/providers/auth_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
+import 'package:memora/shared/widgets/glass_surface.dart';
 
 final _hostedAgentAvailabilityProvider = StateProvider<HostedAgentService?>(
   (ref) => null,
@@ -208,7 +209,8 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'background me');
       await tester.tap(find.byIcon(Icons.send_rounded));
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       // The answer is in flight: working indicator visible, send disabled.
       expect(find.textContaining('Thinking'), findsOneWidget);
@@ -923,7 +925,7 @@ void main() {
       await tester.pump();
       expect(hostedAgent.poisonResumeCalls, 4);
       final input = tester.widget<TextField>(find.byType(TextField));
-      final sendButton = tester.widget<IconButton>(
+      final sendButton = tester.widget<GlassButton>(
         find.byKey(const ValueKey('chat-send-button')),
       );
       expect(input.enabled, isNot(false));

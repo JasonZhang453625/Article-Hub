@@ -147,7 +147,7 @@ class GlassBackdropController extends ChangeNotifier {
     _lastCapture = DateTime.now();
     try {
       final size = renderObject.size;
-      final next = await renderObject.toImage(pixelRatio: 0.75);
+      final next = await renderObject.toImage(pixelRatio: 1.25);
       if (_disposed) {
         next.dispose();
         return;

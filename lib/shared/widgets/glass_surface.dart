@@ -191,25 +191,26 @@ class GlassOptics {
     );
   }
 
-  /// Floating navigation dock glass (frosted refracting clear capsule).
+  /// Floating navigation dock glass (transparent refracting liquid glass
+  /// capsule with light optical frost so underlying text stays readable).
   factory GlassOptics.dock({required bool dark}) {
     return GlassOptics(
       bevel: 50.4,
-      refract: 38.0,
-      dispersion: 0.10,
-      frostBlur: 3.6,
-      tintCover: dark ? 0.62 : 0.68,
-      saturation: 1.5,
-      rim: dark ? 0.48 : 0.52,
-      topRefl: 0.12,
-      inner: 0.04,
-      caustic: 0.03,
+      refract: 42.0,
+      dispersion: 0.12,
+      frostBlur: 1.0,
+      tintCover: dark ? 0.30 : 0.28,
+      saturation: 1.35,
+      rim: dark ? 0.54 : 0.56,
+      topRefl: 0.18,
+      inner: 0.06,
+      caustic: 0.05,
       shadowOpacity: dark ? 0.28 : 0.13,
       shadowSoftness: 44.0,
       shadowOffset: 18.0,
       shadowFlush: true,
       outlineColor: dark ? Colors.white : Colors.black,
-      outlineAlpha: dark ? 0.18 : 0.11,
+      outlineAlpha: dark ? 0.20 : 0.10,
       outlineWidth: 0.85,
     );
   }
@@ -251,7 +252,7 @@ class GlassOptics {
       dispersion: 0.12 * pc,
       magnify: 0.14 * pc,
       frostBlur: 0.0,
-      tintCover: dark ? 0.14 : 0.08,
+      tintCover: dark ? 0.06 : 0.03,
       saturation: glassLerp(1.05, 1.25, pc),
       rim: 0.58 * glassLerp(0.35, 1.0, pc),
       topRefl: 0.26 * pc,
@@ -458,8 +459,8 @@ class _GlassSurfaceState extends State<GlassSurface> {
               optics.frostBlur > 0.01 || optics.magnify <= 0.001;
           if (mode >= 1.5 && widget.droplet == null && applyBackdropBlur) {
             final blurSigma = optics.frostBlur > 0.01
-                ? optics.frostBlur * 2.2
-                : 5.5;
+                ? optics.frostBlur * 1.4
+                : 2.0;
             return Stack(
               fit: StackFit.expand,
               children: [
