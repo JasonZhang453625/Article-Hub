@@ -2054,10 +2054,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
         child: Scaffold(
-          // The outer shell Scaffold resizes for the keyboard (default), which
-          // pins the NavigationBar to the screen bottom so it stays hidden
-          // behind the keyboard instead of floating up with it. ChatScreen
-          // disables its own resize to avoid double-compressing the layout.
+          // The outer shell handles the keyboard inset and hides navigation.
           resizeToAvoidBottomInset: false,
           // Let the drawer be pulled out by a swipe starting anywhere on screen
           // (edge width 0 → full-width drag), not just the left edge.

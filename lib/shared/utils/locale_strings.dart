@@ -325,6 +325,7 @@ class LocaleStrings {
   final String chatKbPlusGeneral;
   final String chatApply;
   final String chatTools;
+  final String chatSend;
   final String chatToolsImage;
   final String chatToolsFile;
   final String chatToolsSkill;
@@ -695,6 +696,7 @@ class LocaleStrings {
     required this.chatKbPlusGeneral,
     required this.chatApply,
     required this.chatTools,
+    required this.chatSend,
     required this.chatToolsImage,
     required this.chatToolsFile,
     required this.chatToolsSkill,
@@ -1119,6 +1121,7 @@ class LocaleStrings {
     chatKbPlusGeneral: 'KB + General',
     chatApply: 'Apply',
     chatTools: 'Tools',
+    chatSend: 'Send',
     chatToolsImage: 'Image',
     chatToolsFile: 'File',
     chatToolsSkill: 'Skills',
@@ -1499,6 +1502,7 @@ class LocaleStrings {
     chatKbPlusGeneral: '知识库 + 通用',
     chatApply: '应用',
     chatTools: '工具',
+    chatSend: '发送',
     chatToolsImage: '图片',
     chatToolsFile: '文件',
     chatToolsSkill: '技能',

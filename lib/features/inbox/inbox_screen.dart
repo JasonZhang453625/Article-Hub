@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../shared/widgets/glass_surface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/passage.dart';
 import '../../shared/providers/pipeline_provider.dart';
@@ -34,10 +36,17 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 child: Text(s.failedToLoad),
               ),
               const SizedBox(height: 8),
-              FilledButton.icon(
+              GlassButton(
+                tone: GlassTone.accent,
                 onPressed: () => ref.invalidate(articlesProvider),
-                icon: const Icon(Icons.refresh, size: 18),
-                label: Text(s.retry),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.refresh_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(s.retry),
+                  ],
+                ),
               ),
             ],
           ),
@@ -58,7 +67,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               .toList();
 
           return ListView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: EdgeInsets.only(
+              top: 8,
+              bottom: 8 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               if (processing.isNotEmpty) ...[
                 _SectionHeader(s.processing, processing.length),
@@ -201,8 +213,8 @@ class _InboxTile extends ConsumerWidget {
               ),
             ),
           if (showRetry)
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
+            GlassButton(
+              iconOnly: true,
               tooltip: s.retry,
               onPressed: () async {
                 try {
@@ -212,6 +224,7 @@ class _InboxTile extends ConsumerWidget {
                   showAppSnackBar(context, message: '${s.saveFailed}: $e');
                 }
               },
+              child: const Icon(Icons.refresh_rounded, size: 20),
             ),
           IconButton(
             icon: const Icon(Icons.delete_outline_rounded),

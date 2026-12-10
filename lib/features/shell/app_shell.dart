@@ -11,6 +11,7 @@ import '../../shared/providers/connectivity_provider.dart';
 import '../../shared/providers/home_navigation_provider.dart';
 import '../../shared/providers/settings_providers.dart';
 import '../../shared/utils/breakpoints.dart';
+import 'glass_bottom_navigation.dart';
 import 'share_handler.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -67,10 +68,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
     final s = ref.watch(stringsProvider);
     final hideInbox = ref.watch(hideInboxTabProvider);
-    final pendingCount = ref.watch(pendingArticlesProvider).maybeWhen(
-          data: (articles) => articles.length,
-          orElse: () => 0,
-        );
+    final pendingCount = ref
+        .watch(pendingArticlesProvider)
+        .maybeWhen(data: (articles) => articles.length, orElse: () => 0);
     final online = ref.watch(connectivityProvider).valueOrNull ?? true;
 
     // Build all 4 possible destinations.
@@ -99,10 +99,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     ];
 
     // Filter out inbox when hidden.
-    final destinations =
-        hideInbox
-            ? [allDestinations[0], allDestinations[1], allDestinations[3]]
-            : allDestinations;
+    final destinations = hideInbox
+        ? [allDestinations[0], allDestinations[1], allDestinations[3]]
+        : allDestinations;
 
     // Map the visual (rendered) index back to the real branch index.
     // Branch indices: 0=Chat, 1=Knowledge, 2=Inbox, 3=Settings.
@@ -118,7 +117,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-                final isDesktop = constraints.maxWidth >= tabletBreakpoint;
+        final isDesktop = constraints.maxWidth >= tabletBreakpoint;
 
         // ── Offline banner reused by both layouts ──
         Widget? offlineBanner;
@@ -130,9 +129,11 @@ class _AppShellState extends ConsumerState<AppShell> {
             color: bannerTheme.colorScheme.errorContainer,
             child: Row(
               children: [
-                Icon(Icons.cloud_off_rounded,
-                    size: 14,
-                    color: bannerTheme.colorScheme.onErrorContainer),
+                Icon(
+                  Icons.cloud_off_rounded,
+                  size: 14,
+                  color: bannerTheme.colorScheme.onErrorContainer,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'No internet connection',
@@ -151,7 +152,9 @@ class _AppShellState extends ConsumerState<AppShell> {
             ? _DesktopShell(
                 navigationShell: widget.navigationShell,
                 destinations: destinations,
-                currentIndex: toRenderedIndex(widget.navigationShell.currentIndex),
+                currentIndex: toRenderedIndex(
+                  widget.navigationShell.currentIndex,
+                ),
                 onDestinationSelected: (i) {
                   widget.navigationShell.goBranch(
                     toBranchIndex(i),
@@ -164,7 +167,12 @@ class _AppShellState extends ConsumerState<AppShell> {
             : _MobileShell(
                 navigationShell: widget.navigationShell,
                 destinations: destinations,
-                currentIndex: toRenderedIndex(widget.navigationShell.currentIndex),
+                currentIndex: toRenderedIndex(
+                  widget.navigationShell.currentIndex,
+                ),
+                showContentBehindNavigation:
+                    widget.navigationShell.currentIndex == 1 ||
+                    widget.navigationShell.currentIndex == 2,
                 onDestinationSelected: (i) {
                   _handleMobileDestinationSelected(
                     branchIndex: toBranchIndex(i),
@@ -211,6 +219,7 @@ class _MobileShell extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onDestinationSelected;
   final Widget? offlineBanner;
+  final bool showContentBehindNavigation;
 
   const _MobileShell({
     required this.navigationShell,
@@ -218,41 +227,45 @@ class _MobileShell extends StatelessWidget {
     required this.currentIndex,
     required this.onDestinationSelected,
     this.offlineBanner,
+    required this.showContentBehindNavigation,
   });
 
   @override
   Widget build(BuildContext context) {
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
+      extendBody: showContentBehindNavigation && !keyboardVisible,
       body: Column(
         children: [
           ?offlineBanner,
           Expanded(child: navigationShell),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: onDestinationSelected,
-        maintainBottomViewPadding: true,
-        destinations: destinations.map((d) {
-          return NavigationDestination(
-            icon: d.badgeCount > 0
-                ? Badge(
-                    isLabelVisible: true,
-                    label: Text('${d.badgeCount}'),
-                    child: Icon(d.icon),
-                  )
-                : Icon(d.icon),
-            selectedIcon: d.badgeCount > 0
-                ? Badge(
-                    isLabelVisible: true,
-                    label: Text('${d.badgeCount}'),
-                    child: Icon(d.selectedIcon),
-                  )
-                : Icon(d.selectedIcon),
-            label: d.label,
-          );
-        }).toList(),
-      ),
+      bottomNavigationBar: keyboardVisible
+          ? null
+          : GlassBottomNavigation(
+              selectedIndex: currentIndex,
+              onDestinationSelected: onDestinationSelected,
+              destinations: destinations.map((d) {
+                return NavigationDestination(
+                  icon: d.badgeCount > 0
+                      ? Badge(
+                          isLabelVisible: true,
+                          label: Text('${d.badgeCount}'),
+                          child: Icon(d.icon),
+                        )
+                      : Icon(d.icon),
+                  selectedIcon: d.badgeCount > 0
+                      ? Badge(
+                          isLabelVisible: true,
+                          label: Text('${d.badgeCount}'),
+                          child: Icon(d.selectedIcon),
+                        )
+                      : Icon(d.selectedIcon),
+                  label: d.label,
+                );
+              }).toList(),
+            ),
     );
   }
 }
@@ -286,8 +299,7 @@ class _DesktopShell extends StatelessWidget {
             selectedIndex: currentIndex,
             onDestinationSelected: onDestinationSelected,
             labelType: NavigationRailLabelType.all,
-            backgroundColor:
-                theme.colorScheme.surfaceContainerLowest,
+            backgroundColor: theme.colorScheme.surfaceContainerLowest,
             leading: Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 8),
               child: ClipRRect(

@@ -4,6 +4,7 @@ import 'chat_skill_text_field.dart';
 
 import '../../data/services/chat_attachment_service.dart';
 import '../../shared/utils/locale_strings.dart' show LocaleStrings;
+import '../../shared/widgets/glass_surface.dart';
 
 class ChatInputBar extends StatelessWidget {
   final TextEditingController controller;
@@ -44,53 +45,38 @@ class ChatInputBar extends StatelessWidget {
         // keyboard; keep only safe-area clearance (home indicator).
         bottom: MediaQuery.of(context).padding.bottom + 8,
       ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        border: Border(
-          top: BorderSide(color: Theme.of(context).dividerColor.withAlpha(40)),
-        ),
-      ),
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (attachments.isNotEmpty) ...[
-                _ChatAttachmentDrafts(
-                  attachments: attachments,
-                  removeTooltip: s.chatAttachmentRemove,
-                  onRemove: onRemoveAttachment,
-                ),
-                const SizedBox(height: 8),
-              ],
-              Row(
+          child: GlassSurface(
+            borderRadius: const BorderRadius.all(Radius.circular(28)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // AI 对话工具页入口：左侧加号打开工具面板。
-                  Transform.translate(
-                    key: const ValueKey('chat-tools-button-offset'),
-                    offset: const Offset(-2, 0),
-                    child: Tooltip(
-                      message: s.chatTools,
-                      child: InkWell(
-                        key: const ValueKey('chat-tools-button'),
-                        customBorder: const CircleBorder(),
-                        onTap: onOpenTools,
-                        child: Container(
-                          // Match the filled send button's Material tap target
-                          // and visible circle so the controls align visually.
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).dividerColor.withAlpha(60),
-                            ),
-                          ),
+                  if (attachments.isNotEmpty) ...[
+                    _ChatAttachmentDrafts(
+                      attachments: attachments,
+                      removeTooltip: s.chatAttachmentRemove,
+                      onRemove: onRemoveAttachment,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Row(
+                    children: [
+                      // AI 对话工具页入口：左侧加号打开工具面板。
+                      Transform.translate(
+                        key: const ValueKey('chat-tools-button-offset'),
+                        offset: const Offset(-2, 0),
+                        child: GlassButton(
+                          key: const ValueKey('chat-tools-button'),
+                          iconOnly: true,
+                          tone: GlassTone.clear,
+                          tooltip: s.chatTools,
+                          onPressed: onOpenTools,
                           child: const Icon(
                             Icons.add_rounded,
                             key: ValueKey('chat-tools-plus-icon'),
@@ -98,38 +84,44 @@ class ChatInputBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: ChatSkillTextField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      s: s,
-                      loadSkills: loadSkills,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton.filled(
-                    key: const ValueKey('chat-send-button'),
-                    tooltip: loading && onStop != null ? s.cancel : null,
-                    onPressed: loading ? onStop : onSend,
-                    icon: loading && onStop != null
-                        ? const Icon(
-                            Icons.stop_rounded,
-                            key: ValueKey('chat-stop-icon'),
-                          )
-                        : loading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: ChatSkillTextField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          s: s,
+                          loadSkills: loadSkills,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GlassButton(
+                        iconOnly: true,
+                        tone: GlassTone.accent,
+                        key: const ValueKey('chat-send-button'),
+                        tooltip: loading
+                            ? (onStop != null ? s.cancel : null)
+                            : s.chatSend,
+                        onPressed: loading ? onStop : onSend,
+                        child: loading && onStop != null
+                            ? const Icon(
+                                Icons.stop_rounded,
+                                key: ValueKey('chat-stop-icon'),
+                              )
+                            : loading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

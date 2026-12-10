@@ -12,6 +12,28 @@ import 'shared/widgets/app_update_host.dart';
 import 'shared/widgets/agent_client_tool_host.dart';
 import 'shared/widgets/processing_queue_host.dart';
 
+class _AppTextScaler extends TextScaler {
+  const _AppTextScaler(this.system, this.preference);
+
+  final TextScaler system;
+  final double preference;
+
+  @override
+  double scale(double fontSize) => system.scale(fontSize * preference);
+
+  @override
+  double get textScaleFactor => scale(14) / 14;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _AppTextScaler &&
+      other.system == system &&
+      other.preference == preference;
+
+  @override
+  int get hashCode => Object.hash(system, preference);
+}
+
 class App extends ConsumerWidget {
   const App({super.key});
 
@@ -69,9 +91,12 @@ class App extends ConsumerWidget {
                 : Brightness.dark,
           ),
           child: MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScaleFactor)),
+            data: MediaQuery.of(context).copyWith(
+              textScaler: _AppTextScaler(
+                MediaQuery.textScalerOf(context),
+                textScaleFactor,
+              ),
+            ),
             child: AgentClientToolHost(
               child: ProcessingQueueHost(
                 child: AppUpdateHost(child: AutoSyncHost(child: child!)),

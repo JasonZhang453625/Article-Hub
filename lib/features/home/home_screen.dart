@@ -1,6 +1,8 @@
 import '../../shared/providers/user_guide_provider.dart';
 import '../guide/user_guide_screen.dart';
 import 'package:flutter/material.dart';
+
+import '../../shared/widgets/glass_surface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -142,6 +144,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return Scaffold(
       floatingActionButton: null,
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             AnimatedSwitcher(
@@ -238,6 +241,8 @@ class _ArticleListView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final showGuide = ref.watch(showUserGuideProvider);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final strings = ref.watch(stringsProvider);
     return Stack(
       children: [
         RefreshIndicator(
@@ -247,7 +252,7 @@ class _ArticleListView extends ConsumerWidget {
           child: ListView.builder(
             controller: scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(top: 8, bottom: 104),
+            padding: EdgeInsets.only(top: 8, bottom: 104 + bottomInset),
             itemCount: articles.length + (showGuide ? 1 : 0),
             itemBuilder: (context, index) {
               if (showGuide && index == 0) return const UserGuideCard();
@@ -290,56 +295,30 @@ class _ArticleListView extends ConsumerWidget {
         ),
         Positioned(
           left: 16,
-          bottom: 24,
-          child: DelayedReveal(
-            delayMs: 260,
-            beginOffset: const Offset(0, 0.18),
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: FloatingActionButton(
-                heroTag: const Object(),
-                onPressed: () {
-                  context.push(AppRoutes.folders);
-                },
-                child: const Icon(Icons.folder_rounded),
-              ),
-            ),
+          bottom: 18 + bottomInset,
+          child: GlassButton(
+            iconOnly: true,
+            tooltip: strings.foldersTitle,
+            tone: GlassTone.clear,
+            effect: GlassEffect.liquid,
+            onPressed: () => context.push(AppRoutes.folders),
+            child: const Icon(Icons.folder_rounded),
           ),
         ),
         Positioned(
           right: 16,
-          bottom: 24,
-          child: DelayedReveal(
-            delayMs: 220,
-            beginOffset: const Offset(0, 0.18),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: FloatingActionButton.extended(
-                heroTag: const Object(),
-                onPressed: () {
-                  context.push(AppRoutes.addArticle);
-                },
-                icon: const Icon(Icons.add_rounded),
-                label: Text(ref.watch(stringsProvider).add),
-              ),
+          bottom: 18 + bottomInset,
+          child: GlassButton(
+            tone: GlassTone.accent,
+            effect: GlassEffect.liquid,
+            onPressed: () => context.push(AppRoutes.addArticle),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.add_rounded),
+                const SizedBox(width: 6),
+                Text(strings.add),
+              ],
             ),
           ),
         ),
