@@ -262,7 +262,12 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
               final lensH = pillH * (1.0 + _travelH * p);
               final lensLeft = centerX - lensW * 0.5;
               final lensTop = (height - lensH) * 0.5;
-              final showLens = !reduceMotion && (pc > 0.015 || _arrivalLight.isLit);
+              final lensOpacity =
+                  reduceMotion ? 0.0 : glassSmoothstep(0.0, 0.65, pc);
+              final restOpacity = (1.0 - lensOpacity).clamp(0.0, 1.0);
+              final arrivalBoost =
+                  (_arrivalLight.glowAmount / 1.5).clamp(0.0, 1.0);
+              final showLens = !reduceMotion && lensOpacity > 0.01;
 
               final itemsRow = Row(
                 children: [
@@ -271,7 +276,6 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                       child: _GlassNavItem(
                         destination: widget.destinations[i],
                         selected: i == widget.selectedIndex,
-                        traveling: pc > 0.35,
                         selectedColor: selectedColor,
                         unselectedColor: unselectedColor,
                         onTap: () => widget.onDestinationSelected(i),
@@ -313,7 +317,7 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: [
-                      // Layer 1: Crisp resting selection pill (fades out cleanly as clear lens opens).
+                      // Layer 1: Crisp resting selection pill behind icons (carries arrival glow).
                       Positioned(
                         key: GlassBottomNavigation.selectionKey,
                         left: restLeft,
@@ -322,14 +326,20 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                         height: pillH,
                         child: IgnorePointer(
                           child: Opacity(
-                            opacity: (1.0 - pc).clamp(0.0, 1.0),
+                            opacity: restOpacity,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
-                                color: restingPillColor,
+                                color: Color.lerp(
+                                  restingPillColor,
+                                  Colors.white,
+                                  arrivalBoost * (dark ? 0.14 : 0.25),
+                                ),
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
                                   color: dark
-                                      ? Colors.white.withValues(alpha: 0.14)
+                                      ? Colors.white.withValues(
+                                          alpha: 0.14 + arrivalBoost * 0.18,
+                                        )
                                       : Colors.black.withValues(alpha: 0.05),
                                   width: 0.75,
                                 ),
@@ -338,7 +348,7 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                                     color: Colors.black.withValues(
                                       alpha: dark ? 0.28 : 0.08,
                                     ),
-                                    blurRadius: 10,
+                                    blurRadius: 10 + arrivalBoost * 4,
                                     offset: const Offset(0, 2),
                                   ),
                                 ],
@@ -366,22 +376,18 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                           height: lensH,
                           child: IgnorePointer(
                             child: Opacity(
-                              opacity: math.min(
-                                1.0,
-                                pc * 2.4 +
-                                    (_arrivalLight.isLit ? 0.85 : 0.0),
-                              ),
+                              opacity: lensOpacity,
                               child: GlassSurface(
                                 material: GlassMaterial.clear,
                                 optics: GlassOptics.lens(press: pc, dark: dark),
                                 tintColor: restingPillColor,
+                                surfaceColor: dark
+                                    ? const Color(0xFF1F2A35)
+                                    : Colors.white,
                                 borderRadius: 999.0,
                                 restHeight: pillH,
                                 preferBackdropSnapshot:
                                     !ui.ImageFilter.isShaderFilterSupported,
-                                glowCenter: _arrivalLight.glowLocal,
-                                glowRadius: _arrivalLight.glowRadius,
-                                glowAmount: _arrivalLight.glowAmount,
                                 canvasOverflow: const EdgeInsets.fromLTRB(
                                   16,
                                   14,
@@ -408,7 +414,6 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
 class _GlassNavItem extends StatelessWidget {
   final NavigationDestination destination;
   final bool selected;
-  final bool traveling;
   final Color selectedColor;
   final Color unselectedColor;
   final VoidCallback onTap;
@@ -416,7 +421,6 @@ class _GlassNavItem extends StatelessWidget {
   const _GlassNavItem({
     required this.destination,
     required this.selected,
-    required this.traveling,
     required this.selectedColor,
     required this.unselectedColor,
     required this.onTap,
@@ -424,8 +428,7 @@ class _GlassNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeVisual = selected && !traveling;
-    final fg = activeVisual ? selectedColor : unselectedColor;
+    final fg = selected ? selectedColor : unselectedColor;
     final iconWidget = (selected && destination.selectedIcon != null)
         ? destination.selectedIcon!
         : destination.icon;

@@ -223,7 +223,7 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
   void didUpdateWidget(GlassBackdropSource oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repaintToken != widget.repaintToken) {
-      _controller?.requestCapture();
+      _controller?.requestCapture(immediate: true);
     }
   }
 

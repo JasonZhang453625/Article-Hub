@@ -240,29 +240,28 @@ class GlassOptics {
   }
 
   /// Traveling segmented lens (`pressedLens` in `physics.ts` + `glass-lens.tsx`).
-  /// Morphs smoothly from frosted resting pill (`press = 0`) to clear magnifying
-  /// glass lens (`press = 1`).
+  /// Stays optically clear while gliding over labels so it refracts and
+  /// magnifies them cleanly without turning into an opaque milky cover as the
+  /// lens fades back into the resting pill underneath.
   factory GlassOptics.lens({required double press, required bool dark}) {
     final pc = press.clamp(0.0, 1.0);
-    final frost = 1.0 - pc;
-    final clear = 1.0 - frost;
     return GlassOptics(
       bevel: glassLerp(50.4, 62.0, pc),
-      refract: glassLerp(6.0, 37.0, pc) * glassLerp(0.06, 1.0, clear),
-      dispersion: 0.12 * clear,
+      refract: glassLerp(14.0, 37.0, pc),
+      dispersion: 0.12 * pc,
       magnify: 0.14 * pc,
       frostBlur: 0.0,
-      tintCover: glassLerp(0.96, dark ? 0.14 : 0.08, pc),
-      saturation: glassLerp(1.0, 1.25, pc),
-      rim: 0.58 * glassLerp(0.08, 1.0, clear),
-      topRefl: 0.30 * clear,
-      inner: 0.10 * clear,
-      caustic: 0.08 * clear,
-      shadowOpacity: (dark ? 0.24 : 0.12) * glassLerp(0.35, 1.0, pc),
-      shadowSoftness: 34.0 * glassLerp(0.55, 1.0, pc),
-      shadowOffset: 22.0 * glassLerp(0.45, 1.0, pc),
+      tintCover: dark ? 0.14 : 0.08,
+      saturation: glassLerp(1.05, 1.25, pc),
+      rim: 0.58 * glassLerp(0.35, 1.0, pc),
+      topRefl: 0.26 * pc,
+      inner: 0.09 * pc,
+      caustic: 0.08 * pc,
+      shadowOpacity: (dark ? 0.24 : 0.12) * glassLerp(0.4, 1.0, pc),
+      shadowSoftness: 34.0 * glassLerp(0.6, 1.0, pc),
+      shadowOffset: 22.0 * glassLerp(0.5, 1.0, pc),
       outlineColor: dark ? Colors.white : Colors.black,
-      outlineAlpha: dark ? glassLerp(0.14, 0.22, pc) : glassLerp(0.06, 0.08, pc),
+      outlineAlpha: dark ? 0.20 : 0.07,
       outlineWidth: 0.75,
     );
   }
@@ -279,6 +278,7 @@ class GlassSurface extends StatefulWidget {
   final GlassMaterial material;
   final GlassOptics? optics;
   final Color? tintColor;
+  final Color? surfaceColor;
   final double borderRadius;
 
   /// Optional height used to normalize the 120-unit shading scale (e.g. a
@@ -320,6 +320,7 @@ class GlassSurface extends StatefulWidget {
     this.material = GlassMaterial.clear,
     this.optics,
     this.tintColor,
+    this.surfaceColor,
     this.borderRadius = 999.0,
     this.restHeight,
     this.growX = 0.0,
@@ -399,7 +400,7 @@ class _GlassSurfaceState extends State<GlassSurface> {
             ? GlassOptics.tintedButton(dark: dark)
             : GlassOptics.clearButton(dark: dark));
 
-    final surfaceColor = theme.scaffoldBackgroundColor;
+    final surfaceColor = widget.surfaceColor ?? theme.scaffoldBackgroundColor;
     final Color tint = widget.tintColor ??
         (widget.material == GlassMaterial.tinted
             ? (dark ? const Color(0xFF2B3846) : Colors.white)
