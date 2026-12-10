@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/glass_surface.dart';
+
 /// Section label used in settings sub-screens.
 class SectionLabel extends StatelessWidget {
   final String label;
@@ -99,8 +101,8 @@ class ThemeModeButton extends StatelessWidget {
   }
 }
 
-/// Navigation tile with icon, title, subtitle and chevron.
-class NavTile extends StatelessWidget {
+/// Navigation tile with frosted liquid glass card aesthetics.
+class NavTile extends StatefulWidget {
   final IconData icon;
   final String title;
   final String subtitle;
@@ -123,55 +125,86 @@ class NavTile extends StatelessWidget {
   });
 
   @override
+  State<NavTile> createState() => _NavTileState();
+}
+
+class _NavTileState extends State<NavTile> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      color: cardColor,
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: outlineColor.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child:
-                    Icon(icon, size: 20, color: theme.colorScheme.primary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: isDark
-                            ? Colors.white54
-                            : const Color(0xFF6C8594),
-                      ),
+    final scale = _pressed
+        ? 0.985
+        : _hovered
+        ? 1.01
+        : 1.0;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: scale,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          child: GlassCard(
+            borderRadius: 24,
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: widget.theme.colorScheme.primary.withValues(
+                      alpha: widget.isDark ? 0.18 : 0.12,
                     ),
-                  ],
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(
+                    widget.icon,
+                    size: 20,
+                    color: widget.theme.colorScheme.primary,
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: isDark ? Colors.white38 : const Color(0xFF8AA1AF),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: widget.theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.subtitle,
+                        style: widget.theme.textTheme.bodySmall?.copyWith(
+                          color: widget.isDark
+                              ? Colors.white54
+                              : const Color(0xFF6C8594),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: widget.isDark
+                      ? Colors.white38
+                      : const Color(0xFF8AA1AF),
+                ),
+              ],
+            ),
           ),
         ),
       ),

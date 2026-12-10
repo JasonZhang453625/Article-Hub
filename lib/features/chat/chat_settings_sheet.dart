@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../shared/utils/locale_strings.dart';
+import '../../shared/widgets/glass_controls.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 class ChatSettingsSheet extends StatefulWidget {
   final LocaleStrings s;
@@ -146,25 +148,21 @@ class _ChatSettingsSheetState extends State<ChatSettingsSheet>
                           s.chatAnswerLength,
                           style: theme.textTheme.labelLarge,
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _SettingsChip(
-                                icon: Icons.short_text_rounded,
-                                label: s.chatShort,
-                                selected: _answerLength == 0,
-                                onTap: () => setState(() => _answerLength = 0),
-                              ),
+                        const SizedBox(height: 10),
+                        GlassTabs<int>(
+                          value: _answerLength,
+                          semanticsLabel: s.chatAnswerLength,
+                          onChanged: (v) => setState(() => _answerLength = v),
+                          options: [
+                            GlassTabOption(
+                              value: 0,
+                              icon: Icons.short_text_rounded,
+                              label: s.chatShort,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _SettingsChip(
-                                icon: Icons.notes_rounded,
-                                label: s.chatDetailed,
-                                selected: _answerLength == 1,
-                                onTap: () => setState(() => _answerLength = 1),
-                              ),
+                            GlassTabOption(
+                              value: 1,
+                              icon: Icons.notes_rounded,
+                              label: s.chatDetailed,
                             ),
                           ],
                         ),
@@ -173,34 +171,35 @@ class _ChatSettingsSheetState extends State<ChatSettingsSheet>
                           s.chatKnowledgeSource,
                           style: theme.textTheme.labelLarge,
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _SettingsChip(
-                                icon: Icons.library_books_rounded,
-                                label: s.chatKnowledgeBaseOnly,
-                                selected: _knowledgeSource == 0,
-                                onTap: () =>
-                                    setState(() => _knowledgeSource = 0),
-                              ),
+                        const SizedBox(height: 10),
+                        GlassTabs<int>(
+                          value: _knowledgeSource,
+                          semanticsLabel: s.chatKnowledgeSource,
+                          onChanged: (v) =>
+                              setState(() => _knowledgeSource = v),
+                          options: [
+                            GlassTabOption(
+                              value: 0,
+                              icon: Icons.library_books_rounded,
+                              label: s.chatKnowledgeBaseOnly,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _SettingsChip(
-                                icon: Icons.public_rounded,
-                                label: s.chatKbPlusGeneral,
-                                selected: _knowledgeSource == 1,
-                                onTap: () =>
-                                    setState(() => _knowledgeSource = 1),
-                              ),
+                            GlassTabOption(
+                              value: 1,
+                              icon: Icons.public_rounded,
+                              label: s.chatKbPlusGeneral,
                             ),
                           ],
                         ),
                         const SizedBox(height: 24),
                         SizedBox(
                           width: double.infinity,
-                          child: FilledButton(
+                          child: GlassButton(
+                            dimension: 48,
+                            material: GlassMaterial.tinted,
+                            tintColor: theme.brightness == Brightness.dark
+                                ? const Color(0xFF00AEEF)
+                                : const Color(0xFF10273F),
+                            foregroundColor: Colors.white,
                             onPressed: _applying
                                 ? null
                                 : () async {
@@ -218,20 +217,22 @@ class _ChatSettingsSheetState extends State<ChatSettingsSheet>
                                       }
                                     }
                                   },
-                            child: _applying
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                            child: GlassSwap(
+                              child: _applying
+                                  ? const SizedBox(
+                                      key: ValueKey('chat-settings-applying'),
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      s.chatApply,
+                                      key: const ValueKey('chat-settings-apply'),
                                     ),
-                                  )
-                                : Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                    ),
-                                    child: Text(s.chatApply),
-                                  ),
+                            ),
                           ),
                         ),
                       ],
@@ -241,69 +242,6 @@ class _ChatSettingsSheetState extends State<ChatSettingsSheet>
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SettingsChip({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? colorScheme.primaryContainer
-              : colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected
-                ? colorScheme.primary
-                : colorScheme.outline.withValues(alpha: 0.3),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: selected
-                  ? colorScheme.onPrimaryContainer
-                  : colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: selected
-                      ? colorScheme.onPrimaryContainer
-                      : colorScheme.onSurfaceVariant,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
         ),
       ),
     );

@@ -17,6 +17,7 @@ import 'package:memora/shared/providers/home_navigation_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
 import 'package:memora/shared/providers/user_guide_provider.dart';
+import 'package:memora/shared/widgets/glass_controls.dart';
 import 'package:memora/shared/widgets/glass_physics.dart';
 import 'package:memora/shared/widgets/glass_search_field.dart';
 import 'package:memora/shared/widgets/glass_surface.dart';
@@ -262,6 +263,95 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-folders-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-add-button')), findsOneWidget);
+  });
+
+  group('Glass controls (Tabs, Switch, Slider)', () {
+    testWidgets('GlassTabs switches selection on tap and settles springs', (
+      tester,
+    ) async {
+      var selected = 'day';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: StatefulBuilder(
+                  builder: (context, setState) => GlassTabs<String>(
+                    value: selected,
+                    onChanged: (v) => setState(() => selected = v),
+                    options: const [
+                      GlassTabOption(value: 'day', label: 'Day'),
+                      GlassTabOption(value: 'week', label: 'Week'),
+                      GlassTabOption(value: 'month', label: 'Month'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+      expect(selected, 'month');
+    });
+
+    testWidgets('GlassSwitch toggles on tap and settles cleanly', (
+      tester,
+    ) async {
+      var checked = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: StatefulBuilder(
+                builder: (context, setState) => GlassSwitch(
+                  value: checked,
+                  onChanged: (v) => setState(() => checked = v),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(GlassSwitch));
+      await tester.pumpAndSettle();
+      expect(checked, isTrue);
+    });
+
+    testWidgets('GlassSlider updates value on tap and settles cleanly', (
+      tester,
+    ) async {
+      var val = 10.0;
+      double? ended;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                child: StatefulBuilder(
+                  builder: (context, setState) => GlassSlider(
+                    value: val,
+                    min: 10,
+                    max: 24,
+                    divisions: 14,
+                    onChanged: (v) => setState(() => val = v),
+                    onChangeEnd: (v) => ended = v,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final box = tester.getRect(find.byType(GlassSlider));
+      await tester.tapAt(Offset(box.right - 20, box.center.dy));
+      await tester.pumpAndSettle();
+      expect(val, greaterThan(18.0));
+      expect(ended, val);
+    });
   });
 
   testWidgets('desktop shell renders vertical GlassNavigationRail with tap and drag', (

@@ -6,6 +6,7 @@ import '../../shared/providers/locale_provider.dart';
 import '../../shared/providers/passage_providers.dart';
 import '../../shared/utils/locale_strings.dart';
 import '../../shared/utils/snackbar_helpers.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 class FoldersScreen extends ConsumerStatefulWidget {
   const FoldersScreen({super.key});
@@ -140,10 +141,16 @@ class _FoldersScreenState extends ConsumerState<FoldersScreen> {
       appBar: AppBar(
         title: Text(s.foldersTitle),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.create_new_folder_rounded),
-            tooltip: s.newFolder,
-            onPressed: () => _showAddDialog(),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: GlassButton(
+              iconOnly: true,
+              dimension: 40,
+              material: GlassMaterial.clear,
+              tooltip: s.newFolder,
+              onPressed: () => _showAddDialog(),
+              child: const Icon(Icons.create_new_folder_rounded, size: 20),
+            ),
           ),
         ],
       ),
@@ -158,10 +165,17 @@ class _FoldersScreenState extends ConsumerState<FoldersScreen> {
                 child: Text('Error: $e'),
               ),
               const SizedBox(height: 8),
-              FilledButton.icon(
+              GlassButton(
+                material: GlassMaterial.tinted,
                 onPressed: () => ref.invalidate(foldersProvider),
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Retry'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.refresh_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(s.retry),
+                  ],
+                ),
               ),
             ],
           ),

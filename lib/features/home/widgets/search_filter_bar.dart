@@ -197,54 +197,45 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: () {
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (_) => const FilterManagementSheet(),
-                      );
-                    },
-                    child: Ink(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+                child: GlassButton(
+                  material: GlassMaterial.clear,
+                  size: GlassButtonSize.sm,
+                  dimension: 38,
+                  pull: false,
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  foregroundColor: isDark
+                      ? Colors.white70
+                      : const Color(0xFF4F6978),
+                  onPressed: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => const FilterManagementSheet(),
+                    );
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.edit_rounded,
+                        size: 15,
+                        color: isDark
+                            ? Colors.white70
+                            : const Color(0xFF4F6978),
                       ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
+                      const SizedBox(width: 6),
+                      Text(
+                        s.manage,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                           color: isDark
-                              ? Colors.white12
-                              : const Color(0xFFD7E3EA),
+                              ? Colors.white70
+                              : const Color(0xFF4F6978),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.edit_rounded,
-                            size: 16,
-                            color: isDark
-                                ? Colors.white54
-                                : const Color(0xFF6C8594),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            s.manage,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? Colors.white54
-                                  : const Color(0xFF6C8594),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
                 ),
               ),

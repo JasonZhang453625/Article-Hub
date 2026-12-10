@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/providers/locale_provider.dart';
 import '../../shared/providers/settings_providers.dart';
 import '../../shared/widgets/delayed_reveal.dart';
+import '../../shared/widgets/glass_controls.dart';
+import '../../shared/widgets/glass_surface.dart';
 import 'settings_widgets.dart';
 
 class AppearanceScreen extends ConsumerStatefulWidget {
@@ -23,8 +25,8 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
     final s = ref.watch(stringsProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final cardColor = theme.colorScheme.surface;
     final outlineColor = theme.colorScheme.outline;
+    final mutedColor = isDark ? Colors.white54 : const Color(0xFF6C8594);
 
     return Scaffold(
       appBar: AppBar(title: Text(s.settingsAppearance)),
@@ -32,175 +34,325 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('$e')),
         data: (settings) => DelayedReveal(
-          delayMs: 40, beginOffset: const Offset(0, 0.035),
+          delayMs: 40,
+          beginOffset: const Offset(0, 0.035),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SectionLabel(label: s.appearance, theme: theme),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity, padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: cardColor, borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: outlineColor.withValues(alpha: 0.3)),
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(s.themeMode, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      ThemeModeButton(icon: Icons.brightness_auto_rounded, label: s.system, isSelected: settings.themeModeIndex == 0, onTap: () => ref.read(settingsProvider.notifier).setThemeMode(0), theme: theme),
-                      const SizedBox(width: 10),
-                      ThemeModeButton(icon: Icons.light_mode_rounded, label: s.light, isSelected: settings.themeModeIndex == 1, onTap: () => ref.read(settingsProvider.notifier).setThemeMode(1), theme: theme),
-                      const SizedBox(width: 10),
-                      ThemeModeButton(icon: Icons.dark_mode_rounded, label: s.dark, isSelected: settings.themeModeIndex == 2, onTap: () => ref.read(settingsProvider.notifier).setThemeMode(2), theme: theme),
-                    ]),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SectionLabel(label: s.appearance, theme: theme),
                     const SizedBox(height: 8),
-                    Text(s.language, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    Row(children: [
-                      ThemeModeButton(icon: Icons.language_rounded, label: s.system, isSelected: settings.languageIndex == 0, onTap: () => ref.read(settingsProvider.notifier).setLanguage(0), theme: theme),
-                      const SizedBox(width: 10),
-                      ThemeModeButton(icon: Icons.translate_rounded, label: '中文', isSelected: settings.languageIndex == 1, onTap: () => ref.read(settingsProvider.notifier).setLanguage(1), theme: theme),
-                      const SizedBox(width: 10),
-                      ThemeModeButton(icon: Icons.translate_rounded, label: 'English', isSelected: settings.languageIndex == 2, onTap: () => ref.read(settingsProvider.notifier).setLanguage(2), theme: theme),
-                    ]),
-                  ]),
-                ),
-                const SizedBox(height: 14),
-                SectionLabel(label: s.fontSizeSection, theme: theme),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity, padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: cardColor, borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: outlineColor.withValues(alpha: 0.3)),
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Icon(Icons.text_fields_rounded, size: 20, color: theme.colorScheme.primary),
-                      const SizedBox(width: 10), Text(s.textSize, style: theme.textTheme.titleMedium),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                        child: Text('${(_draggingFontSize ?? settings.fontSize).round()}', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w700)),
-                      ),
-                    ]),
-                    const SizedBox(height: 8),
-                    Row(children: [
-                      const Text('A', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                      Expanded(child: Slider(value: _draggingFontSize ?? settings.fontSize, min: 10, max: 24, divisions: 14,
-                        label: (_draggingFontSize ?? settings.fontSize).round().toString(),
-                        onChanged: (v) => setState(() => _draggingFontSize = v),
-                        onChangeEnd: (v) { ref.read(settingsProvider.notifier).setFontSize(v); setState(() => _draggingFontSize = null); },
-                      )),
-                      const Text('A', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-                    ]),
-                    const SizedBox(height: 8),
-                    Text(s.preview, style: theme.textTheme.bodyMedium),
-                    const SizedBox(height: 12),
-                    Divider(height: 1, color: outlineColor.withValues(alpha: 0.25)),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      Icon(Icons.text_fields_rounded, size: 20, color: theme.colorScheme.primary),
-                      const SizedBox(width: 10), Text(s.fontWeight, style: theme.textTheme.titleMedium),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                        child: Text(['Normal', 'Medium', 'Semi-Bold', 'Bold'][settings.fontWeightIndex], style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w700)),
-                      ),
-                    ]),
-                    const SizedBox(height: 8),
-                    Slider(value: settings.fontWeightIndex.toDouble(), min: 0, max: 3, divisions: 3,
-                      label: ['Normal', 'Medium', 'Semi-Bold', 'Bold'][settings.fontWeightIndex],
-                      onChanged: (v) => ref.read(settingsProvider.notifier).setFontWeightIndex(v.round()),
-                    ),
-                    const SizedBox(height: 12),
-                    Divider(height: 1, color: outlineColor.withValues(alpha: 0.25)),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      Icon(Icons.zoom_in_rounded, size: 20, color: theme.colorScheme.primary),
-                      const SizedBox(width: 10), Text(s.defaultWebZoom, style: theme.textTheme.titleMedium),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                        child: Text('${(_draggingWebZoom ?? settings.webZoomPercent.toDouble()).round()}%', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w700)),
-                      ),
-                    ]),
-                    const SizedBox(height: 8),
-                    Slider(value: _draggingWebZoom ?? settings.webZoomPercent.toDouble(), min: 50, max: 200, divisions: 30,
-                      label: '${(_draggingWebZoom ?? settings.webZoomPercent.toDouble()).round()}%',
-                      onChanged: (v) => setState(() => _draggingWebZoom = v),
-                      onChangeEnd: (v) { ref.read(settingsProvider.notifier).setWebZoom(v.round()); setState(() => _draggingWebZoom = null); },
-                    ),
-                    Text(s.webZoomDesc, style: theme.textTheme.bodySmall?.copyWith(color: isDark ? Colors.white54 : const Color(0xFF6C8594))),
-                  ]),
-                ),
-                const SizedBox(height: 12),
-                SectionLabel(label: s.preferences, theme: theme),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: cardColor, borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: outlineColor.withValues(alpha: 0.3)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(s.startupPage, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        Expanded(
-                          child: _StartupTabButton(
-                            label: s.startupChat,
-                            isSelected: settings.startupTabIndex == 0,
-                            onTap: () => ref.read(settingsProvider.notifier).setStartupTabIndex(0),
-                            theme: theme,
+                    GlassCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(s.themeMode, style: theme.textTheme.titleMedium),
+                          const SizedBox(height: 10),
+                          GlassTabs<int>(
+                            value: settings.themeModeIndex,
+                            semanticsLabel: s.themeMode,
+                            onChanged: (v) =>
+                                ref.read(settingsProvider.notifier).setThemeMode(v),
+                            options: [
+                              GlassTabOption(
+                                value: 0,
+                                icon: Icons.brightness_auto_rounded,
+                                label: s.system,
+                              ),
+                              GlassTabOption(
+                                value: 1,
+                                icon: Icons.light_mode_rounded,
+                                label: s.light,
+                              ),
+                              GlassTabOption(
+                                value: 2,
+                                icon: Icons.dark_mode_rounded,
+                                label: s.dark,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _StartupTabButton(
-                            label: s.startupKnowledge,
-                            isSelected: settings.startupTabIndex == 1,
-                            onTap: () => ref.read(settingsProvider.notifier).setStartupTabIndex(1),
-                            theme: theme,
+                          const SizedBox(height: 16),
+                          Text(s.language, style: theme.textTheme.titleMedium),
+                          const SizedBox(height: 10),
+                          GlassTabs<int>(
+                            value: settings.languageIndex,
+                            semanticsLabel: s.language,
+                            onChanged: (v) =>
+                                ref.read(settingsProvider.notifier).setLanguage(v),
+                            options: [
+                              GlassTabOption(
+                                value: 0,
+                                icon: Icons.language_rounded,
+                                label: s.system,
+                              ),
+                              const GlassTabOption(
+                                value: 1,
+                                icon: Icons.translate_rounded,
+                                label: '中文',
+                              ),
+                              const GlassTabOption(
+                                value: 2,
+                                icon: Icons.translate_rounded,
+                                label: 'English',
+                              ),
+                            ],
                           ),
-                        ),
-                      ]),
-                      const SizedBox(height: 12),
-                      Divider(height: 1, color: outlineColor.withValues(alpha: 0.25)),
-                      const SizedBox(height: 8),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(s.memorySortNewestFirst, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(s.memorySortNewestFirstDesc,
-                          style: theme.textTheme.bodySmall?.copyWith(color: isDark ? Colors.white54 : const Color(0xFF6C8594)),
-                        ),
-                        value: settings.memorySortNewestFirst,
-                        onChanged: (v) => ref.read(settingsProvider.notifier).setMemorySortNewestFirst(v),
+                        ],
                       ),
-                      Divider(height: 1, color: outlineColor.withValues(alpha: 0.25)),
-                      const SizedBox(height: 8),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(s.hideInboxTab, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(s.hideInboxTabDesc,
-                          style: theme.textTheme.bodySmall?.copyWith(color: isDark ? Colors.white54 : const Color(0xFF6C8594)),
-                        ),
-                        value: settings.hideInboxTab,
-                        onChanged: (v) => ref.read(settingsProvider.notifier).setHideInboxTab(v),
+                    ),
+                    const SizedBox(height: 16),
+                    SectionLabel(label: s.fontSizeSection, theme: theme),
+                    const SizedBox(height: 8),
+                    GlassCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.text_fields_rounded,
+                                size: 20,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(s.textSize, style: theme.textTheme.titleMedium),
+                              const Spacer(),
+                              _ValuePill(
+                                text:
+                                    '${(_draggingFontSize ?? settings.fontSize).round()}',
+                                color: theme.colorScheme.primary,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Text(
+                                'A',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: GlassSlider(
+                                  value: _draggingFontSize ?? settings.fontSize,
+                                  min: 10,
+                                  max: 24,
+                                  divisions: 14,
+                                  semanticsLabel: s.textSize,
+                                  onChanged: (v) =>
+                                      setState(() => _draggingFontSize = v),
+                                  onChangeEnd: (v) {
+                                    ref
+                                        .read(settingsProvider.notifier)
+                                        .setFontSize(v);
+                                    setState(() => _draggingFontSize = null);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              const Text(
+                                'A',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(s.preview, style: theme.textTheme.bodyMedium),
+                          const SizedBox(height: 14),
+                          Divider(
+                            height: 1,
+                            color: outlineColor.withValues(alpha: 0.25),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.text_fields_rounded,
+                                size: 20,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                s.fontWeight,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const Spacer(),
+                              _ValuePill(
+                                text: const [
+                                  'Normal',
+                                  'Medium',
+                                  'Semi-Bold',
+                                  'Bold',
+                                ][settings.fontWeightIndex],
+                                color: theme.colorScheme.primary,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          GlassSlider(
+                            value: settings.fontWeightIndex.toDouble(),
+                            min: 0,
+                            max: 3,
+                            divisions: 3,
+                            semanticsLabel: s.fontWeight,
+                            onChanged: (v) => ref
+                                .read(settingsProvider.notifier)
+                                .setFontWeightIndex(v.round()),
+                          ),
+                          const SizedBox(height: 14),
+                          Divider(
+                            height: 1,
+                            color: outlineColor.withValues(alpha: 0.25),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.zoom_in_rounded,
+                                size: 20,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                s.defaultWebZoom,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const Spacer(),
+                              _ValuePill(
+                                text:
+                                    '${(_draggingWebZoom ?? settings.webZoomPercent.toDouble()).round()}%',
+                                color: theme.colorScheme.primary,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          GlassSlider(
+                            value:
+                                _draggingWebZoom ??
+                                settings.webZoomPercent.toDouble(),
+                            min: 50,
+                            max: 200,
+                            divisions: 30,
+                            semanticsLabel: s.defaultWebZoom,
+                            onChanged: (v) =>
+                                setState(() => _draggingWebZoom = v),
+                            onChangeEnd: (v) {
+                              ref
+                                  .read(settingsProvider.notifier)
+                                  .setWebZoom(v.round());
+                              setState(() => _draggingWebZoom = null);
+                            },
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            s.webZoomDesc,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: mutedColor,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 16),
+                    SectionLabel(label: s.preferences, theme: theme),
+                    const SizedBox(height: 8),
+                    GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 16,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.startupPage,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 10),
+                          GlassTabs<int>(
+                            value: settings.startupTabIndex,
+                            semanticsLabel: s.startupPage,
+                            onChanged: (v) => ref
+                                .read(settingsProvider.notifier)
+                                .setStartupTabIndex(v),
+                            options: [
+                              GlassTabOption(
+                                value: 0,
+                                icon: Icons.chat_bubble_outline_rounded,
+                                label: s.startupChat,
+                              ),
+                              GlassTabOption(
+                                value: 1,
+                                icon: Icons.library_books_outlined,
+                                label: s.startupKnowledge,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Divider(
+                            height: 1,
+                            color: outlineColor.withValues(alpha: 0.25),
+                          ),
+                          const SizedBox(height: 6),
+                          GlassSwitchTile(
+                            title: Text(
+                              s.memorySortNewestFirst,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              s.memorySortNewestFirstDesc,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: mutedColor,
+                              ),
+                            ),
+                            value: settings.memorySortNewestFirst,
+                            onChanged: (v) => ref
+                                .read(settingsProvider.notifier)
+                                .setMemorySortNewestFirst(v),
+                          ),
+                          Divider(
+                            height: 1,
+                            color: outlineColor.withValues(alpha: 0.25),
+                          ),
+                          const SizedBox(height: 4),
+                          GlassSwitchTile(
+                            title: Text(
+                              s.hideInboxTab,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              s.hideInboxTabDesc,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: mutedColor,
+                              ),
+                            ),
+                            value: settings.hideInboxTab,
+                            onChanged: (v) => ref
+                                .read(settingsProvider.notifier)
+                                .setHideInboxTab(v),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -209,41 +361,26 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
   }
 }
 
-class _StartupTabButton extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-  final ThemeData theme;
+class _ValuePill extends StatelessWidget {
+  final String text;
+  final Color color;
 
-  const _StartupTabButton({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-    required this.theme,
-  });
+  const _ValuePill({required this.text, required this.color});
 
   @override
   Widget build(BuildContext context) {
-    final isDark = theme.brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? theme.colorScheme.primary
-              : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06)),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isSelected ? Colors.white : theme.colorScheme.onSurface,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-              fontSize: 14,
-            ),
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );

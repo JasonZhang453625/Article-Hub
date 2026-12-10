@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memora/data/models/ai_thinking_level.dart';
 import 'package:memora/features/chat/chat_tools_sheet.dart';
 import 'package:memora/shared/utils/locale_strings.dart';
+import 'package:memora/shared/widgets/glass_controls.dart';
 
 void main() {
   testWidgets('shows image, file and Skill actions in one top row', (
@@ -70,7 +71,7 @@ void main() {
     expect(enabled, isTrue);
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<GlassSwitchTile>(
             find.byKey(const ValueKey('chat-tools-web-search')),
           )
           .value,
@@ -114,11 +115,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-thinking-level-3')));
     await tester.pump();
     expect(selected, AiThinkingLevel.max);
-    final animated = tester.widget<AnimatedAlign>(
-      find.byKey(const ValueKey('chat-thinking-thumb')),
+    final tabs = tester.widget<GlassTabs<AiThinkingLevel>>(
+      find.byKey(const ValueKey('chat-thinking-slider')),
     );
-    expect(animated.duration, const Duration(milliseconds: 240));
-    expect(animated.alignment, const Alignment(1, 0));
+    expect(tabs.value, AiThinkingLevel.max);
     await tester.pumpAndSettle();
   });
 
