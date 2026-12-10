@@ -12,8 +12,61 @@ import 'package:memora/shared/providers/connectivity_provider.dart';
 import 'package:memora/shared/providers/home_navigation_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
+import 'package:memora/shared/widgets/glass_search_field.dart';
 
 void main() {
+  testWidgets('dragging the lens selects the destination it lands on', (
+    tester,
+  ) async {
+    final (router, _) = await _pumpShell(tester);
+    final start = tester.getCenter(find.text('Memory'));
+    final end = tester.getCenter(find.text('Progress'));
+    final drag = await tester.startGesture(start);
+    await drag.moveBy(const Offset(20, 0));
+    await tester.pump();
+    await drag.moveTo(end);
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/inbox');
+  });
+
+  testWidgets(
+    'clearing the search resets the query and keeps the input focused',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final reported = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GlassSearchField(
+              controller: controller,
+              hint: 'Search memories',
+              clearLabel: 'Clear search',
+              onChanged: reported.add,
+            ),
+          ),
+        ),
+      );
+      expect(find.byTooltip('Clear search'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'notes');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(controller.text, '');
+      expect(reported, ['notes', '']);
+      expect(find.byTooltip('Clear search'), findsNothing);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+    },
+  );
+
   testWidgets('shell preserves tabs, inbox count, and knowledge double tap', (
     tester,
   ) async {

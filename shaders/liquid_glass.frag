@@ -23,12 +23,15 @@ void main() {
   vec2 radial = offset - clamp(offset, -axis, axis);
   float distance = length(radial);
   vec2 normal = radial / max(distance, 0.001);
-  float bevel = smoothstep(0.0, 1.0, 1.0 - abs(radius - distance) / (radius * 0.42));
-  vec2 refracted = pixel - normal * bevel * radius * uStrength;
-  float softening = max(0.8, radius * 0.055);
-  fragColor = sampleBackdrop(refracted) * 0.40
-    + (sampleBackdrop(refracted + vec2(softening, 0.0))
-      + sampleBackdrop(refracted - vec2(softening, 0.0))
-      + sampleBackdrop(refracted + vec2(0.0, softening))
-      + sampleBackdrop(refracted - vec2(0.0, softening))) * 0.15;
+  float depth = radius - distance;
+  float bevel = pow(clamp(1.0 - depth / (radius * 0.82), 0.0, 1.0), 1.55);
+  vec2 refracted = center + offset * 0.94 - normal * bevel * radius * uStrength;
+  vec2 separation = normal * bevel * max(1.0, radius * 0.05);
+  vec4 middle = sampleBackdrop(refracted);
+  vec3 color = vec3(sampleBackdrop(refracted + separation).r, middle.g,
+    sampleBackdrop(refracted - separation).b);
+  float rim = exp(-pow((depth - max(1.0, radius * 0.04)) / max(1.0, radius * 0.04), 2.0));
+  float direction = dot(normal, normalize(vec2(-0.75, -1.0)));
+  color = mix(color, vec3(middle.a), rim * (0.07 + 0.45 * max(direction, 0.0) + 0.20 * max(-direction, 0.0)));
+  fragColor = vec4(color, middle.a);
 }

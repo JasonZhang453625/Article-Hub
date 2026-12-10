@@ -9,6 +9,7 @@ class LocaleStrings {
   final String tabInbox;
   final String tabSettings;
   final String searchHint;
+  final String clearSearch;
   final String filterAll;
   final String manage;
   final String end;
@@ -380,6 +381,7 @@ class LocaleStrings {
     required this.tabInbox,
     required this.tabSettings,
     required this.searchHint,
+    required this.clearSearch,
     required this.filterAll,
     required this.manage,
     required this.end,
@@ -766,6 +768,7 @@ class LocaleStrings {
     tabInbox: 'Progress',
     tabSettings: 'Settings',
     searchHint: 'Search memories, tags or notes...',
+    clearSearch: 'Clear search',
     filterAll: 'All',
     manage: 'Manage',
     end: 'End',
@@ -1185,6 +1188,7 @@ class LocaleStrings {
     tabInbox: '进程',
     tabSettings: '设置',
     searchHint: '搜索记忆、标签或笔记…',
+    clearSearch: '清空搜索',
     filterAll: '全部',
     manage: '管理',
     end: '末尾',

@@ -9,6 +9,7 @@ import '../../../shared/providers/locale_provider.dart';
 import '../../../shared/providers/passage_providers.dart';
 import '../../../shared/providers/settings_providers.dart';
 import '../../../shared/widgets/account_update_button.dart';
+import '../../../shared/widgets/glass_search_field.dart';
 import '../../../shared/widgets/glass_surface.dart';
 import 'filter_management_dialog.dart';
 
@@ -77,31 +78,13 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
               children: [
                 const AccountUpdateButton(),
                 Expanded(
-                  child: GlassSurface(
-                    borderRadius: const BorderRadius.all(Radius.circular(24)),
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: s.searchHint,
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        filled: false,
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide(
-                            color: theme.colorScheme.primary,
-                            width: 1.5,
-                          ),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 16,
-                        ),
-                      ),
-                      onChanged: (value) {
-                        ref.read(searchQueryProvider.notifier).state = value;
-                      },
-                    ),
+                  child: GlassSearchField(
+                    controller: _searchController,
+                    hint: s.searchHint,
+                    clearLabel: s.clearSearch,
+                    onChanged: (value) {
+                      ref.read(searchQueryProvider.notifier).state = value;
+                    },
                   ),
                 ),
               ],

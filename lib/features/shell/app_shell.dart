@@ -11,6 +11,7 @@ import '../../shared/providers/connectivity_provider.dart';
 import '../../shared/providers/home_navigation_provider.dart';
 import '../../shared/providers/settings_providers.dart';
 import '../../shared/utils/breakpoints.dart';
+import '../../shared/widgets/glass_backdrop.dart';
 import 'glass_bottom_navigation.dart';
 import 'share_handler.dart';
 
@@ -233,39 +234,43 @@ class _MobileShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return Scaffold(
-      extendBody: showContentBehindNavigation && !keyboardVisible,
-      body: Column(
-        children: [
-          ?offlineBanner,
-          Expanded(child: navigationShell),
-        ],
+    return GlassBackdropGroup(
+      child: Scaffold(
+        extendBody: showContentBehindNavigation && !keyboardVisible,
+        body: GlassBackdropSource(
+          child: Column(
+            children: [
+              ?offlineBanner,
+              Expanded(child: navigationShell),
+            ],
+          ),
+        ),
+        bottomNavigationBar: keyboardVisible
+            ? null
+            : GlassBottomNavigation(
+                selectedIndex: currentIndex,
+                onDestinationSelected: onDestinationSelected,
+                destinations: destinations.map((d) {
+                  return NavigationDestination(
+                    icon: d.badgeCount > 0
+                        ? Badge(
+                            isLabelVisible: true,
+                            label: Text('${d.badgeCount}'),
+                            child: Icon(d.icon),
+                          )
+                        : Icon(d.icon),
+                    selectedIcon: d.badgeCount > 0
+                        ? Badge(
+                            isLabelVisible: true,
+                            label: Text('${d.badgeCount}'),
+                            child: Icon(d.selectedIcon),
+                          )
+                        : Icon(d.selectedIcon),
+                    label: d.label,
+                  );
+                }).toList(),
+              ),
       ),
-      bottomNavigationBar: keyboardVisible
-          ? null
-          : GlassBottomNavigation(
-              selectedIndex: currentIndex,
-              onDestinationSelected: onDestinationSelected,
-              destinations: destinations.map((d) {
-                return NavigationDestination(
-                  icon: d.badgeCount > 0
-                      ? Badge(
-                          isLabelVisible: true,
-                          label: Text('${d.badgeCount}'),
-                          child: Icon(d.icon),
-                        )
-                      : Icon(d.icon),
-                  selectedIcon: d.badgeCount > 0
-                      ? Badge(
-                          isLabelVisible: true,
-                          label: Text('${d.badgeCount}'),
-                          child: Icon(d.selectedIcon),
-                        )
-                      : Icon(d.selectedIcon),
-                  label: d.label,
-                );
-              }).toList(),
-            ),
     );
   }
 }

@@ -2,6 +2,7 @@ import '../../shared/providers/user_guide_provider.dart';
 import '../guide/user_guide_screen.dart';
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/glass_backdrop.dart';
 import '../../shared/widgets/glass_surface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -243,86 +244,90 @@ class _ArticleListView extends ConsumerWidget {
     final showGuide = ref.watch(showUserGuideProvider);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final strings = ref.watch(stringsProvider);
-    return Stack(
-      children: [
-        RefreshIndicator(
-          onRefresh: () async {
-            ref.read(articlesProvider.notifier).refresh();
-          },
-          child: ListView.builder(
-            controller: scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(top: 8, bottom: 104 + bottomInset),
-            itemCount: articles.length + (showGuide ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (showGuide && index == 0) return const UserGuideCard();
-              final article = articles[index - (showGuide ? 1 : 0)];
-              final selectedId = isMasterDetail
-                  ? ref.watch(selectedArticleIdProvider)
-                  : null;
-              return DelayedReveal(
-                delayMs: 110 + (index * 42).clamp(0, 260),
-                beginOffset: const Offset(0, 0.08),
-                child: ArticleCard(
-                  article: article,
-                  isSelected: isMasterDetail && selectedId == article.id,
-                  onTap: () {
-                    if (isMasterDetail) {
-                      if (selectedId == article.id) {
-                        ref.read(selectedArticleIdProvider.notifier).state =
-                            null;
-                      } else {
-                        ref.read(selectedArticleIdProvider.notifier).state =
-                            article.id;
-                      }
-                    } else {
-                      context.push(
-                        AppRoutes.summaryWithId(article.id),
-                        extra: article,
-                      );
-                    }
-                  },
-                  onInfoTap: () {
-                    context.push(
-                      AppRoutes.detailWithId(article.id),
-                      extra: article,
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        ),
-        Positioned(
-          left: 16,
-          bottom: 18 + bottomInset,
-          child: GlassButton(
-            iconOnly: true,
-            tooltip: strings.foldersTitle,
-            tone: GlassTone.clear,
-            effect: GlassEffect.liquid,
-            onPressed: () => context.push(AppRoutes.folders),
-            child: const Icon(Icons.folder_rounded),
-          ),
-        ),
-        Positioned(
-          right: 16,
-          bottom: 18 + bottomInset,
-          child: GlassButton(
-            tone: GlassTone.accent,
-            effect: GlassEffect.liquid,
-            onPressed: () => context.push(AppRoutes.addArticle),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.add_rounded),
-                const SizedBox(width: 6),
-                Text(strings.add),
-              ],
+    return GlassBackdropGroup(
+      child: Stack(
+        children: [
+          GlassBackdropSource(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.read(articlesProvider.notifier).refresh();
+              },
+              child: ListView.builder(
+                controller: scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.only(top: 8, bottom: 104 + bottomInset),
+                itemCount: articles.length + (showGuide ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (showGuide && index == 0) return const UserGuideCard();
+                  final article = articles[index - (showGuide ? 1 : 0)];
+                  final selectedId = isMasterDetail
+                      ? ref.watch(selectedArticleIdProvider)
+                      : null;
+                  return DelayedReveal(
+                    delayMs: 110 + (index * 42).clamp(0, 260),
+                    beginOffset: const Offset(0, 0.08),
+                    child: ArticleCard(
+                      article: article,
+                      isSelected: isMasterDetail && selectedId == article.id,
+                      onTap: () {
+                        if (isMasterDetail) {
+                          if (selectedId == article.id) {
+                            ref.read(selectedArticleIdProvider.notifier).state =
+                                null;
+                          } else {
+                            ref.read(selectedArticleIdProvider.notifier).state =
+                                article.id;
+                          }
+                        } else {
+                          context.push(
+                            AppRoutes.summaryWithId(article.id),
+                            extra: article,
+                          );
+                        }
+                      },
+                      onInfoTap: () {
+                        context.push(
+                          AppRoutes.detailWithId(article.id),
+                          extra: article,
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
             ),
           ),
-        ),
-      ],
+          Positioned(
+            left: 16,
+            bottom: 18 + bottomInset,
+            child: GlassButton(
+              iconOnly: true,
+              tooltip: strings.foldersTitle,
+              tone: GlassTone.clear,
+              effect: GlassEffect.liquid,
+              onPressed: () => context.push(AppRoutes.folders),
+              child: const Icon(Icons.folder_rounded),
+            ),
+          ),
+          Positioned(
+            right: 16,
+            bottom: 18 + bottomInset,
+            child: GlassButton(
+              tone: GlassTone.accent,
+              effect: GlassEffect.liquid,
+              onPressed: () => context.push(AppRoutes.addArticle),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.add_rounded),
+                  const SizedBox(width: 6),
+                  Text(strings.add),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

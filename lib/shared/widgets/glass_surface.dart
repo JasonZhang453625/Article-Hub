@@ -1,6 +1,9 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'glass_backdrop.dart';
 
 enum GlassTone { clear, tinted, selected, accent }
 
@@ -45,9 +48,9 @@ class GlassSurface extends StatelessWidget {
     Widget material(bool refracting) {
       final opacity = switch ((tone, liquid, refracting)) {
         (_, false, _) => 1.0,
-        (GlassTone.clear, true, true) => 0.45,
-        (GlassTone.clear, true, false) => 0.73,
-        (_, true, true) => 0.77,
+        (GlassTone.clear, true, true) => dark ? 0.20 : 0.27,
+        (GlassTone.clear, true, false) => 0.80,
+        (_, true, true) => 0.83,
         (_, true, false) => 0.90,
       };
       return DecoratedBox(
@@ -117,7 +120,12 @@ class GlassSurface extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
-        child: _GlassBackdrop(builder: material),
+        child: kIsWeb
+            ? WebGlassBackdrop(
+                builder: material,
+                bend: tone == GlassTone.clear ? 24 : 15,
+              )
+            : _GlassBackdrop(builder: material),
       ),
     );
   }
@@ -200,12 +208,31 @@ class GlassButton extends StatefulWidget {
 }
 
 class _GlassButtonState extends State<GlassButton> {
-  final _states = WidgetStatesController();
+  int? _pointer;
+  Offset _anchor = Offset.zero;
+  Offset _pull = Offset.zero;
+  bool _hovered = false;
 
-  @override
-  void dispose() {
-    _states.dispose();
-    super.dispose();
+  void _press(PointerDownEvent event) {
+    if (_pointer != null) return;
+    setState(() {
+      _pointer = event.pointer;
+      _anchor = event.position;
+    });
+  }
+
+  void _drag(PointerMoveEvent event) {
+    if (_pointer != event.pointer) return;
+    final delta = event.position - _anchor;
+    setState(() => _pull = delta / (3 + delta.distance / 16));
+  }
+
+  void _release(PointerEvent event) {
+    if (_pointer != event.pointer) return;
+    setState(() {
+      _pointer = null;
+      _pull = Offset.zero;
+    });
   }
 
   @override
@@ -220,22 +247,49 @@ class _GlassButtonState extends State<GlassButton> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final large = widget.effect == GlassEffect.liquid;
     final size = large ? 54.0 : 48.0;
+    final animated = large && enabled && !reduceMotion;
+    final held = animated && _pointer != null;
     Widget button = Stack(
+      clipBehavior: Clip.none,
       fit: StackFit.passthrough,
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: ValueListenableBuilder<Set<WidgetState>>(
-              valueListenable: _states,
-              builder: (context, states, child) {
-                final pressed = enabled && states.contains(WidgetState.pressed);
-                return AnimatedScale(
-                  scale: pressed && large && !reduceMotion ? 0.95 : 1,
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : Duration(milliseconds: pressed ? 95 : 230),
-                  curve: pressed ? Curves.easeOut : Curves.easeOutBack,
-                  child: child,
+            child: TweenAnimationBuilder<Offset>(
+              tween: Tween(end: animated ? _pull : Offset.zero),
+              duration: !animated || held
+                  ? Duration.zero
+                  : const Duration(milliseconds: 430),
+              curve: Curves.elasticOut,
+              builder: (context, pull, child) {
+                final stretch = (pull.distance / 65).clamp(0.0, 0.22);
+                final angle = pull == Offset.zero ? 0.0 : pull.direction;
+                return Transform.translate(
+                  offset: pull,
+                  child: Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.rotationZ(angle)
+                      ..multiply(
+                        Matrix4.diagonal3Values(
+                          1 + stretch,
+                          1 - stretch * 0.42,
+                          1,
+                        ),
+                      )
+                      ..rotateZ(-angle),
+                    child: AnimatedScale(
+                      scale: held
+                          ? 1.12
+                          : animated && _hovered
+                          ? 1.065
+                          : 1,
+                      duration: animated
+                          ? const Duration(milliseconds: 260)
+                          : Duration.zero,
+                      curve: held ? Curves.easeOutCubic : Curves.easeOutBack,
+                      child: child,
+                    ),
+                  ),
                 );
               },
               child: GlassSurface(
@@ -248,7 +302,6 @@ class _GlassButtonState extends State<GlassButton> {
         ),
         TextButton(
           onPressed: widget.onPressed,
-          statesController: _states,
           style: ButtonStyle(
             minimumSize: WidgetStatePropertyAll(Size(size, size)),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -278,11 +331,28 @@ class _GlassButtonState extends State<GlassButton> {
                   : BorderSide.none,
             ),
           ),
-          child: widget.child,
+          child: Transform.translate(
+            offset: animated ? _pull * 0.45 : Offset.zero,
+            transformHitTests: false,
+            child: widget.child,
+          ),
         ),
       ],
     );
     if (widget.iconOnly) button = SizedBox(width: size, child: button);
+    if (animated) {
+      button = MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Listener(
+          onPointerDown: _press,
+          onPointerMove: _drag,
+          onPointerUp: _release,
+          onPointerCancel: _release,
+          child: button,
+        ),
+      );
+    }
     final tooltip = widget.tooltip;
     return tooltip == null ? button : Tooltip(message: tooltip, child: button);
   }

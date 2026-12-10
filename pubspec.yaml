@@ -74,6 +74,7 @@ flutter:
 
   shaders:
     - shaders/liquid_glass.frag
+    - shaders/glass_scene.frag
 
   assets:
     - assets/branding/
