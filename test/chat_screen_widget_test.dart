@@ -872,7 +872,7 @@ void main() {
     expect(find.byKey(const ValueKey('chat-settings-button')), findsOneWidget);
     expect(
       tester.getCenter(find.byKey(const ValueKey('chat-sidebar-surface'))).dx,
-      tester.getCenter(find.byKey(const ValueKey('chat-tools-button'))).dx + 2,
+      tester.getCenter(find.byKey(const ValueKey('chat-tools-button'))).dx,
     );
     expect(
       tester.getCenter(find.byKey(const ValueKey('chat-settings-surface'))).dx,

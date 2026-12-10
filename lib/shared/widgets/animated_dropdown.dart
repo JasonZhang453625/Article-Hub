@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'glass_surface.dart';
+
 /// Animated dropdown with a styled trigger and a spring-animated overlay menu.
 ///
 /// The overlay appears below the trigger, scaling and sliding in with a
@@ -113,63 +115,62 @@ class _AnimatedDropdownButtonState<T> extends State<AnimatedDropdownButton<T>> {
               _focusNode.requestFocus();
             }
           },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: _open
-                    ? primary
-                    : (isDark
-                        ? Colors.white24
-                        : const Color(0xFFD7E3EA)),
-                width: _open ? 1.4 : 1.0,
-              ),
-              boxShadow: _open
-                  ? [
-                      BoxShadow(
-                        color: primary.withValues(alpha: 0.25),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+          child: GlassSurface(
+            material: GlassMaterial.clear,
+            optics: GlassOptics.input(dark: isDark),
+            tintColor: isDark ? const Color(0xFF1F2730) : Colors.white,
+            borderRadius: 999.0,
+            restHeight: 48.0,
+            canvasOverflow: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              decoration: _open
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: primary.withValues(alpha: 0.75),
+                        width: 1.4,
                       ),
-                    ]
+                    )
                   : null,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    child: Text(
-                      label,
-                      key: ValueKey(label),
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? Colors.white
-                            : const Color(0xFF10273F),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          label,
+                          key: ValueKey(label),
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF10273F),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                AnimatedRotation(
-                  turns: _open ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: _open
-                        ? primary
-                        : (isDark ? Colors.white54 : const Color(0xFF537082)),
+                  const SizedBox(width: 10),
+                  AnimatedRotation(
+                    turns: _open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: _open
+                          ? primary
+                          : (isDark
+                                ? Colors.white54
+                                : const Color(0xFF537082)),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -285,58 +286,37 @@ class _AnimatedDropdownMenuState<T> extends State<_AnimatedDropdownMenu<T>>
                   alignment: openDown
                       ? Alignment.topCenter
                       : Alignment.bottomCenter,
-                  child: Container(
-                    width: double.infinity,
-                    height: menuHeight,
-                    decoration: BoxDecoration(
-                      color: surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white12
-                            : const Color(0xFFD7E3EA),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.12),
-                          blurRadius: 28,
-                          offset: const Offset(0, 10),
+                  child: GlassSurface(
+                    material: GlassMaterial.clear,
+                    optics: GlassOptics.card(dark: isDark),
+                    tintColor: surface,
+                    borderRadius: 24.0,
+                    restHeight: menuHeight,
+                    canvasOverflow: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: menuHeight,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: ListView.builder(
+                          padding: const EdgeInsets.all(6),
+                          itemCount: widget.options.length,
+                          itemBuilder: (context, index) {
+                            final option = widget.options[index];
+                            final isSelected = option == widget.value;
+                            final isChosen =
+                                _selected && option == _selectedValue;
+                            return _MenuOption<T>(
+                              index: index,
+                              total: widget.options.length,
+                              controller: _controller,
+                              label: widget.labelOf(option) ?? '',
+                              selected: isSelected,
+                              chosen: isChosen,
+                              onTap: () => _choose(option),
+                            );
+                          },
                         ),
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        itemCount: widget.options.length,
-                        separatorBuilder: (_, _) => Divider(
-                          height: 1,
-                          thickness: 0.6,
-                          indent: 44,
-                          endIndent: 16,
-                          color: isDark
-                              ? Colors.white10
-                              : const Color(0xFFE4EDF2),
-                        ),
-                        itemBuilder: (context, index) {
-                          final option = widget.options[index];
-                          final isSelected = option == widget.value;
-                          final isChosen = _selected && option == _selectedValue;
-                          return _MenuOption<T>(
-                            index: index,
-                            total: widget.options.length,
-                            controller: _controller,
-                            label: widget.labelOf(option) ?? '',
-                            selected: isSelected,
-                            chosen: isChosen,
-                            onTap: () => _choose(option),
-                          );
-                        },
                       ),
                     ),
                   ),
@@ -399,11 +379,12 @@ class _MenuOption<T> extends StatelessWidget {
             onTap: onTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
                 color: selected
-                    ? primary.withValues(alpha: isDark ? 0.16 : 0.10)
+                    ? primary.withValues(alpha: isDark ? 0.18 : 0.10)
                     : Colors.transparent,
               ),
               child: Row(

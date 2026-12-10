@@ -40,10 +40,6 @@ void main() {
       tester.getCenter(find.byKey(const ValueKey('chat-tools-plus-icon'))).dx,
       tester.getCenter(tools).dx,
     );
-    final offset = tester.widget<Transform>(
-      find.byKey(const ValueKey('chat-tools-button-offset')),
-    );
-    expect(offset.transform.getTranslation().x, -2);
   });
 
   testWidgets('renders selected image and file drafts with remove actions', (

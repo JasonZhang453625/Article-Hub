@@ -173,6 +173,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   widget.navigationShell.currentIndex,
                 ),
                 showContentBehindNavigation:
+                    widget.navigationShell.currentIndex == 0 ||
                     widget.navigationShell.currentIndex == 1 ||
                     widget.navigationShell.currentIndex == 2,
                 onDestinationSelected: (i) {
@@ -247,31 +248,32 @@ class _MobileShell extends StatelessWidget {
             ],
           ),
         ),
-        bottomNavigationBar: keyboardVisible
-            ? null
-            : GlassBottomNavigation(
-                selectedIndex: currentIndex,
-                onDestinationSelected: onDestinationSelected,
-                destinations: destinations.map((d) {
-                  return NavigationDestination(
-                    icon: d.badgeCount > 0
-                        ? Badge(
-                            isLabelVisible: true,
-                            label: Text('${d.badgeCount}'),
-                            child: Icon(d.icon),
-                          )
-                        : Icon(d.icon),
-                    selectedIcon: d.badgeCount > 0
-                        ? Badge(
-                            isLabelVisible: true,
-                            label: Text('${d.badgeCount}'),
-                            child: Icon(d.selectedIcon),
-                          )
-                        : Icon(d.selectedIcon),
-                    label: d.label,
-                  );
-                }).toList(),
-              ),
+        bottomNavigationBar: Offstage(
+          offstage: keyboardVisible,
+          child: GlassBottomNavigation(
+            selectedIndex: currentIndex,
+            onDestinationSelected: onDestinationSelected,
+            destinations: destinations.map((d) {
+              return NavigationDestination(
+                icon: d.badgeCount > 0
+                    ? Badge(
+                        isLabelVisible: true,
+                        label: Text('${d.badgeCount}'),
+                        child: Icon(d.icon),
+                      )
+                    : Icon(d.icon),
+                selectedIcon: d.badgeCount > 0
+                    ? Badge(
+                        isLabelVisible: true,
+                        label: Text('${d.badgeCount}'),
+                        child: Icon(d.selectedIcon),
+                      )
+                    : Icon(d.selectedIcon),
+                label: d.label,
+              );
+            }).toList(),
+          ),
+        ),
       ),
     );
   }
