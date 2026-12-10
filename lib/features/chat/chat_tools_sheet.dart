@@ -52,15 +52,15 @@ class ChatToolsSheet extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final colorScheme = theme.colorScheme;
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: dark
-              ? const Color(0xFF17202B)
-              : const Color(0xFFF6F9FC),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        ),
+    return Container(
+      decoration: BoxDecoration(
+        color: dark
+            ? const Color(0xFF17202B)
+            : const Color(0xFFF6F9FC),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: SafeArea(
+        top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
           child: Column(

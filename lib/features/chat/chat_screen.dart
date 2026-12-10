@@ -1707,7 +1707,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ref.read(hostedAgentServiceProvider) == null) {
       unawaited(_refreshHostedCapabilities(forceNetwork: true));
     }
-    final navigator = Navigator.of(context);
+    final navigator = Navigator.of(context, rootNavigator: true);
     final localizations = MaterialLocalizations.of(context);
     final route = ModalBottomSheetRoute<_ChatToolAction>(
       capturedThemes: InheritedTheme.capture(
@@ -1798,6 +1798,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final selected = await showModalBottomSheet<HostedAgentSkill>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => ChatSkillsSheet(
@@ -1815,7 +1816,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (settings == null) return;
     FocusScope.of(context).unfocus();
 
-    Navigator.of(context).push(
+    Navigator.of(context, rootNavigator: true).push(
       PageRouteBuilder<void>(
         opaque: false,
         barrierColor: Colors.black54,
