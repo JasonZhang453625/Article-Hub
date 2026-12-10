@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:markdown/markdown.dart' as md;
 
@@ -11,6 +12,7 @@ import '../../data/models/passage.dart';
 import '../../data/models/chat_attachment.dart';
 import '../../shared/providers/locale_provider.dart';
 import '../../shared/utils/locale_strings.dart';
+import '../../shared/widgets/glass_surface.dart';
 import 'chat_message.dart';
 import 'chat_citation_chips.dart';
 import 'chat_feedback.dart';
@@ -178,7 +180,13 @@ class ChatBubble extends ConsumerWidget {
         MarkdownBody(
           data: message.text,
           selectable: true,
-          builders: {'pre': _CodeBlockBuilder()},
+          extensionSet: md.ExtensionSet.gitHubFlavored,
+          blockSyntaxes: const [_LatexBlockSyntax()],
+          inlineSyntaxes: [_LatexInlineSyntax()],
+          builders: {
+            'pre': _CodeBlockBuilder(),
+            'latexInline': _LatexInlineBuilder(),
+          },
           styleSheet: MarkdownStyleSheet(
             blockSpacing: 18,
             pPadding: const EdgeInsets.only(bottom: 12),
@@ -419,6 +427,9 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) {
+    if (element.attributes['data-math'] == 'true') {
+      return _LatexBlockView(formula: element.textContent.trim());
+    }
     md.Element? codeElement;
     for (final child in element.children ?? const <md.Node>[]) {
       if (child is md.Element && child.tag == 'code') {
@@ -484,63 +495,224 @@ class _CodeBlockState extends State<_CodeBlock> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final codeStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+    final codeStyle = theme.textTheme.bodyMedium?.copyWith(
       color: colorScheme.onSurface,
       fontFamily: 'monospace',
-      fontSize: 14,
-      height: 1.45,
+      fontSize: 13.5,
+      height: 1.5,
     );
 
-    return Container(
+    return Padding(
       // Paragraphs have a 12px trailing gap. Keep the code card 3px below
       // its preceding paragraph, so the visible gap is 15px; use 15px below
       // the card before the following paragraph.
-      margin: const EdgeInsets.only(top: 3, bottom: 15),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.25)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: colorScheme.surfaceContainerHigh,
-            padding: const EdgeInsets.only(left: 12, right: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.language,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
+      padding: const EdgeInsets.only(top: 3, bottom: 15),
+      child: GlassCard(
+        borderRadius: 18.0,
+        padding: EdgeInsets.zero,
+        tintColor: dark ? const Color(0xFF1A232E) : const Color(0xFFF6F9FC),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 2),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: dark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.black.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        widget.language,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
                     ),
-                  ),
+                    const Spacer(),
+                    GlassButton(
+                      iconOnly: true,
+                      dimension: 32,
+                      size: GlassButtonSize.sm,
+                      material: GlassMaterial.clear,
+                      pull: false,
+                      tooltip: _copied ? '已复制' : '复制代码',
+                      onPressed: _copy,
+                      child: GlassSwap(
+                        child: Icon(
+                          _copied
+                              ? Icons.check_rounded
+                              : Icons.content_copy_rounded,
+                          key: ValueKey(_copied),
+                          size: 16,
+                          color: _copied
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  onPressed: _copy,
-                  tooltip: _copied ? '已复制' : '复制代码',
-                  icon: Icon(
-                    _copied ? Icons.check_rounded : Icons.content_copy_rounded,
-                    size: 18,
-                  ),
-                  visualDensity: VisualDensity.compact,
+              ),
+              Scrollbar(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                  child: Text(widget.code, style: codeStyle, softWrap: false),
                 ),
-              ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LatexBlockSyntax extends md.BlockSyntax {
+  const _LatexBlockSyntax();
+
+  static final _openingPattern = RegExp(r'^\s*(\$\$|\\\[)(.*)$');
+
+  @override
+  RegExp get pattern => _openingPattern;
+
+  @override
+  bool canParse(md.BlockParser parser) =>
+      _openingPattern.hasMatch(parser.current.content);
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    final match = _openingPattern.firstMatch(parser.current.content);
+    if (match == null) return null;
+
+    final delimiter = match.group(1)!;
+    final closeToken = delimiter == r'$$' ? r'$$' : r'\]';
+    final rest = match.group(2) ?? '';
+    parser.advance();
+
+    // Single-line display math: $$ ... $$ or \[ ... \]
+    final sameLineEnd = rest.lastIndexOf(closeToken);
+    if (sameLineEnd >= 0) {
+      final formula = rest.substring(0, sameLineEnd).trim();
+      return md.Element('pre', [md.Text(formula)])
+        ..attributes['data-math'] = 'true';
+    }
+
+    final buffer = StringBuffer();
+    if (rest.trim().isNotEmpty) buffer.writeln(rest);
+
+    while (!parser.isDone) {
+      final line = parser.current.content;
+      final endIdx = line.indexOf(closeToken);
+      if (endIdx >= 0) {
+        final before = line.substring(0, endIdx);
+        if (before.trim().isNotEmpty) buffer.writeln(before);
+        parser.advance();
+        break;
+      }
+      buffer.writeln(line);
+      parser.advance();
+    }
+
+    return md.Element('pre', [md.Text(buffer.toString().trim())])
+      ..attributes['data-math'] = 'true';
+  }
+}
+
+class _LatexInlineSyntax extends md.InlineSyntax {
+  _LatexInlineSyntax()
+      : super(
+          r'\\\((.+?)\\\)|\$(?!\s)((?:[^\$\\\n]|\\.)+?)(?<!\s)\$',
+        );
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final raw = (match.group(1) ?? match.group(2) ?? '').trim();
+    if (raw.isEmpty) return false;
+    // Skip currency-like numbers such as $100 or $12.50 unless LaTeX commands appear.
+    if (match.group(2) != null &&
+        RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(raw)) {
+      return false;
+    }
+    parser.addNode(md.Element.text('latexInline', raw));
+    return true;
+  }
+}
+
+class _LatexBlockView extends StatelessWidget {
+  final String formula;
+
+  const _LatexBlockView({required this.formula});
+
+  @override
+  Widget build(BuildContext context) {
+    if (formula.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final textStyle = theme.textTheme.bodyLarge?.copyWith(
+      color: theme.colorScheme.onSurface,
+      fontSize: 17,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Math.tex(
+            formula,
+            mathStyle: MathStyle.display,
+            textStyle: textStyle,
+            onErrorFallback: (_) => SelectableText(
+              formula,
+              style: textStyle?.copyWith(fontFamily: 'monospace', fontSize: 14),
             ),
           ),
-          Scrollbar(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(12),
-              child: Text(widget.code, style: codeStyle, softWrap: false),
-            ),
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LatexInlineBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitText(md.Text text, TextStyle? preferredStyle) =>
+      const SizedBox.shrink();
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final formula = element.textContent.trim();
+    if (formula.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final textStyle = (preferredStyle ?? parentStyle ?? theme.textTheme.bodyLarge)
+        ?.copyWith(color: theme.colorScheme.onSurface);
+
+    return Math.tex(
+      formula,
+      mathStyle: MathStyle.text,
+      textStyle: textStyle,
+      onErrorFallback: (_) => Text(
+        '\$$formula\$',
+        style: textStyle?.copyWith(fontFamily: 'monospace', fontSize: 14),
       ),
     );
   }
