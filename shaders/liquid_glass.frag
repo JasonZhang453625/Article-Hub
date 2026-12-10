@@ -55,9 +55,6 @@ vec3 dim3(vec3 k) {
 
 vec4 sampleBackdropLogical(vec2 logicalPx) {
   vec2 uv = clamp(logicalPx / max(uLogicalSize, vec2(1.0)), vec2(0.001), vec2(0.999));
-#ifdef IMPELLER_TARGET_OPENGLES
-  uv.y = 1.0 - uv.y;
-#endif
   return texture(uBackdrop, uv);
 }
 

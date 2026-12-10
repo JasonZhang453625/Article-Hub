@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -339,7 +338,7 @@ class _GlassTabsState<T> extends State<GlassTabs<T>>
                       setState(() {});
                     },
               child: GlassBackdropGroup(
-                forceCapture: !ui.ImageFilter.isShaderFilterSupported,
+                forceCapture: true,
                 child: Stack(
                   clipBehavior: Clip.none,
                   alignment: Alignment.center,
@@ -407,8 +406,7 @@ class _GlassTabsState<T> extends State<GlassTabs<T>>
                                   : Colors.white,
                               borderRadius: innerRadius,
                               restHeight: pillH,
-                              preferBackdropSnapshot:
-                                  !ui.ImageFilter.isShaderFilterSupported,
+                              preferBackdropSnapshot: true,
                               canvasOverflow: const EdgeInsets.fromLTRB(
                                 12,
                                 10,

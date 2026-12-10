@@ -32,14 +32,13 @@ class GlassShaderTextures {
   }
 }
 
-/// Provides a clean, loop-free backdrop snapshot for clear refracting glass on
-/// platforms where `ui.ImageFilter.isShaderFilterSupported` is false (Web, Skia,
-/// Windows), or when `forceCapture` is enabled (such as a local tab-bar lens
-/// refracting its own labels).
+/// Provides a clean, loop-free backdrop snapshot for clear refracting glass
+/// across all platforms (Android Impeller/Skia, iOS, Windows, macOS, Web).
 ///
-/// On Impeller (Android / iOS), full-screen floating glass uses
-/// `BackdropFilter(filter: ui.ImageFilter.shader(...))` directly at 60/120fps
-/// with zero texture readback.
+/// Using `RenderRepaintBoundary.toImage` + `shaders/liquid_glass_surface.frag`
+/// guarantees identical optical refraction, screen-edge stability, and
+/// compositing inside `Opacity(...)` wrappers on every backend without
+/// `BackdropFilter(ImageFilter.shader)` viewport-clipping distortion.
 class GlassBackdropGroup extends StatefulWidget {
   final Widget child;
   final bool forceCapture;
@@ -57,9 +56,6 @@ class GlassBackdropGroup extends StatefulWidget {
 class _GlassBackdropGroupState extends State<GlassBackdropGroup> {
   final GlassBackdropController _controller = GlassBackdropController();
 
-  bool get _enabled =>
-      widget.forceCapture || !ui.ImageFilter.isShaderFilterSupported;
-
   @override
   void dispose() {
     _controller.dispose();
@@ -68,7 +64,6 @@ class _GlassBackdropGroupState extends State<GlassBackdropGroup> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_enabled) return widget.child;
     return GlassBackdropScope(controller: _controller, child: widget.child);
   }
 }

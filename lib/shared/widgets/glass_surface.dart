@@ -348,21 +348,15 @@ class GlassSurface extends StatefulWidget {
 class _GlassSurfaceState extends State<GlassSurface> {
   final GlobalKey _paintKey = GlobalKey();
   ui.FragmentShader? _surfaceShader;
-  ui.FragmentShader? _filterShader;
   bool _loading = false;
 
   @override
   void initState() {
     super.initState();
     final cachedSurface = GlassShaderPrograms.surface;
-    final cachedFilter = GlassShaderPrograms.filter;
     if (cachedSurface != null && GlassShaderTextures.blank != null) {
       _surfaceShader = cachedSurface.fragmentShader();
-      if (ui.ImageFilter.isShaderFilterSupported && cachedFilter != null) {
-        _filterShader = cachedFilter.fragmentShader();
-        return;
-      }
-      if (!ui.ImageFilter.isShaderFilterSupported) return;
+      return;
     }
     _initShaders();
   }
@@ -372,21 +366,15 @@ class _GlassSurfaceState extends State<GlassSurface> {
     _loading = true;
     await GlassShaderTextures.ensureBlank();
     final surfaceProg = await GlassShaderPrograms.loadSurface();
-    ui.FragmentProgram? filterProg;
-    if (ui.ImageFilter.isShaderFilterSupported) {
-      filterProg = await GlassShaderPrograms.loadFilter();
-    }
     if (!mounted) return;
     setState(() {
       _surfaceShader = surfaceProg?.fragmentShader();
-      _filterShader = filterProg?.fragmentShader();
     });
   }
 
   @override
   void dispose() {
     _surfaceShader?.dispose();
-    _filterShader?.dispose();
     super.dispose();
   }
 
@@ -418,41 +406,9 @@ class _GlassSurfaceState extends State<GlassSurface> {
     }
 
     final backdrop = GlassBackdropScope.maybeOf(context);
-    final useLiveImpellerFilter = widget.material == GlassMaterial.clear &&
-        !widget.preferBackdropSnapshot &&
-        ui.ImageFilter.isShaderFilterSupported &&
-        _filterShader != null;
-
     final overflow = widget.canvasOverflow;
 
     Widget buildLayer() {
-      if (useLiveImpellerFilter) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final fullW = constraints.maxWidth;
-            final fullH = constraints.maxHeight;
-            final bodyW = math.max(2.0, fullW - overflow.horizontal);
-            final bodyH = math.max(2.0, fullH - overflow.vertical);
-            _configureFilterShader(
-              shader: _filterShader!,
-              fullSize: Size(fullW, fullH),
-              bodySize: Size(bodyW, bodyH),
-              overflow: overflow,
-              optics: optics,
-              tint: tint,
-              surface: surfaceColor,
-              dark: dark,
-            );
-            return ClipRect(
-              child: BackdropFilter(
-                filter: ui.ImageFilter.shader(_filterShader!),
-                child: const SizedBox.expand(),
-              ),
-            );
-          },
-        );
-      }
-
       if (_surfaceShader != null && GlassShaderTextures.blank != null) {
         Widget paintCanvas(ui.Image? sceneImage) {
           final hasScene =
@@ -496,10 +452,14 @@ class _GlassSurfaceState extends State<GlassSurface> {
           );
 
           // In mode 2 (standalone clear glass with no scene snapshot and no
-          // droplet), layer a real BackdropFilter blur underneath the optical
-          // rim/glow/shadow shader.
-          if (mode >= 1.5 && widget.droplet == null) {
-            final blurSigma = math.max(optics.frostBlur * 2.2, 6.0);
+          // droplet), layer a real BackdropFilter blur underneath frosted
+          // surfaces while keeping crystal-clear magnifying lenses crisp.
+          final applyBackdropBlur =
+              optics.frostBlur > 0.01 || optics.magnify <= 0.001;
+          if (mode >= 1.5 && widget.droplet == null && applyBackdropBlur) {
+            final blurSigma = optics.frostBlur > 0.01
+                ? optics.frostBlur * 2.2
+                : 5.5;
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -560,87 +520,6 @@ class _GlassSurfaceState extends State<GlassSurface> {
         widget.child,
       ],
     );
-  }
-
-  void _configureFilterShader({
-    required ui.FragmentShader shader,
-    required Size fullSize,
-    required Size bodySize,
-    required EdgeInsets overflow,
-    required GlassOptics optics,
-    required Color tint,
-    required Color surface,
-    required bool dark,
-  }) {
-    final w = bodySize.width;
-    final h = bodySize.height;
-    final sh = math.max(1.0, widget.restHeight ?? h);
-    final unit = sh / 120.0;
-    final hx = math.max(1.0, (w * 0.5 + widget.growX) * widget.stretchX);
-    final hy = math.max(1.0, (h * 0.5 + widget.growY) * widget.stretchY);
-    final radius = widget.borderRadius >= math.min(hx, hy)
-        ? math.min(hx, hy)
-        : widget.borderRadius * (hy / math.max(h * 0.5, 1.0));
-    final cx = overflow.left + w * 0.5 + widget.bodyShift.dx;
-    final cy = overflow.top + h * 0.5 + widget.bodyShift.dy;
-    final drop = widget.droplet;
-    final outline = optics.outlineColor ?? (dark ? Colors.white : Colors.black);
-    final lightStr = widget.lightStrength * (dark ? 0.16 : 0.30);
-
-    // Note: floats 0, 1 are uSize (set automatically by Impeller).
-    shader
-      ..setFloat(2, fullSize.width)
-      ..setFloat(3, fullSize.height)
-      ..setFloat(4, cx)
-      ..setFloat(5, cy)
-      ..setFloat(6, hx)
-      ..setFloat(7, hy)
-      ..setFloat(8, radius)
-      ..setFloat(9, unit)
-      ..setFloat(10, drop?.offset.dx ?? 0.0)
-      ..setFloat(11, drop?.offset.dy ?? 0.0)
-      ..setFloat(12, drop?.radius ?? 0.0)
-      ..setFloat(13, drop?.bridge ?? 0.0)
-      ..setFloat(14, tint.r)
-      ..setFloat(15, tint.g)
-      ..setFloat(16, tint.b)
-      ..setFloat(17, optics.tintCover)
-      ..setFloat(18, surface.r)
-      ..setFloat(19, surface.g)
-      ..setFloat(20, surface.b)
-      ..setFloat(21, 0.0)
-      ..setFloat(22, optics.bevel)
-      ..setFloat(23, optics.refract)
-      ..setFloat(24, optics.dispersion)
-      ..setFloat(25, optics.saturation)
-      ..setFloat(26, optics.rim)
-      ..setFloat(27, optics.topRefl)
-      ..setFloat(28, optics.inner)
-      ..setFloat(29, optics.caustic)
-      ..setFloat(30, optics.shadowOpacity)
-      ..setFloat(31, optics.shadowSoftness)
-      ..setFloat(32, optics.shadowOffset)
-      ..setFloat(33, optics.shadowFlush ? 1.0 : 0.0)
-      ..setFloat(34, outline.r)
-      ..setFloat(35, outline.g)
-      ..setFloat(36, outline.b)
-      ..setFloat(37, optics.outlineAlpha)
-      ..setFloat(38, widget.glowCenter.dx / unit)
-      ..setFloat(39, widget.glowCenter.dy / unit)
-      ..setFloat(40, widget.glowRadius / unit)
-      ..setFloat(41, widget.glowAmount)
-      ..setFloat(42, widget.lightCenter.dx / unit)
-      ..setFloat(43, widget.lightCenter.dy / unit)
-      ..setFloat(44, widget.lightRadius / unit)
-      ..setFloat(45, lightStr)
-      ..setFloat(46, widget.lightDir.dx)
-      ..setFloat(47, widget.lightDir.dy)
-      ..setFloat(48, widget.lightLean)
-      ..setFloat(49, optics.outlineWidth)
-      ..setFloat(50, optics.magnify)
-      ..setFloat(51, optics.bendCurve)
-      ..setFloat(52, optics.frostBlur)
-      ..setFloat(53, optics.bendDepth);
   }
 }
 

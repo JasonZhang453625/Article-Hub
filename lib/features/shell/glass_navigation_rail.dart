@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -300,7 +299,7 @@ class _GlassNavigationRailState extends State<GlassNavigationRail>
                             setState(() {});
                           },
                     child: GlassBackdropGroup(
-                      forceCapture: !ui.ImageFilter.isShaderFilterSupported,
+                      forceCapture: true,
                       child: Stack(
                         clipBehavior: Clip.none,
                         alignment: Alignment.topCenter,
@@ -378,8 +377,7 @@ class _GlassNavigationRailState extends State<GlassNavigationRail>
                                         : Colors.white,
                                     borderRadius: 22.0,
                                     restHeight: _slotHeight,
-                                    preferBackdropSnapshot:
-                                        !ui.ImageFilter.isShaderFilterSupported,
+                                    preferBackdropSnapshot: true,
                                     canvasOverflow: const EdgeInsets.fromLTRB(
                                       14,
                                       12,
