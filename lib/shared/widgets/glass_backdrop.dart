@@ -74,7 +74,7 @@ class _GlassBackdropGroupState extends State<GlassBackdropGroup> {
 }
 
 class GlassBackdropScope extends InheritedWidget {
-  final GlassBackdropController controller;
+  final GlassBackdropController? controller;
 
   const GlassBackdropScope({
     super.key,
@@ -243,7 +243,9 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
       },
       child: RepaintBoundary(
         key: controller.boundaryKey,
-        child: widget.child,
+        // Prevent glass widgets inside the captured scene from sampling the
+        // very backdrop texture that captures themselves.
+        child: GlassBackdropScope(controller: null, child: widget.child),
       ),
     );
   }

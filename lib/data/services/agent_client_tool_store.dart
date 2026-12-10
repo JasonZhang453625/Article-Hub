@@ -655,11 +655,15 @@ dynamic _canonicalJson(dynamic value) {
   return value;
 }
 
+final BigInt _fnvOffsetBasis64 = BigInt.parse('cbf29ce484222325', radix: 16);
+final BigInt _fnvPrime64 = BigInt.parse('100000001b3', radix: 16);
+final BigInt _fnvMask63 = BigInt.parse('7fffffffffffffff', radix: 16);
+
 String stablePayloadHash(String value) {
-  var hash = 0xcbf29ce484222325;
+  var hash = _fnvOffsetBasis64;
   for (final byte in utf8.encode(value)) {
-    hash ^= byte;
-    hash = (hash * 0x100000001b3) & 0x7fffffffffffffff;
+    hash ^= BigInt.from(byte);
+    hash = (hash * _fnvPrime64) & _fnvMask63;
   }
   return hash.toRadixString(16).padLeft(16, '0');
 }
