@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/utils/app_log.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
@@ -279,7 +280,8 @@ class HistoryAwareQueryRewriter {
       );
       final rewritten = _cleanRewrite(response);
       return rewritten ?? original;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('rag.rewrite', error, stackTrace);
       return original;
     }
   }

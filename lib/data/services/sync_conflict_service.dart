@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/utils/app_log.dart';
 
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -248,7 +249,8 @@ class SyncConflictService {
         if (record.status != SyncConflictStatus.pending) continue;
         if (accountId != null && record.accountId != accountId) continue;
         records.add(record);
-      } catch (_) {
+      } catch (error, stackTrace) {
+        AppLog.warn('sync.conflict.load', error, stackTrace);
         // Ignore malformed historical entries; they must not block sync.
       }
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +9,6 @@ import '../../shared/providers/ai_providers.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/locale_provider.dart';
 import '../../shared/providers/settings_providers.dart';
-import '../../shared/utils/snackbar_helpers.dart';
 import '../../shared/widgets/animated_dropdown.dart';
 import '../../shared/widgets/delayed_reveal.dart';
 import 'settings_widgets.dart';
@@ -20,6 +21,8 @@ class ApiConfigScreen extends ConsumerStatefulWidget {
 }
 
 class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
+  static const Duration _autoSaveDelay = Duration(milliseconds: 400);
+
   late final TextEditingController _aiBaseUrlCtrl, _aiApiKeyCtrl, _aiModelCtrl;
   late final TextEditingController _chatAiBaseUrlCtrl,
       _chatAiApiKeyCtrl,
@@ -27,15 +30,13 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
   late final TextEditingController _imageAiBaseUrlCtrl,
       _imageAiApiKeyCtrl,
       _imageAiModelCtrl;
-  late final TextEditingController _embeddingBaseUrlCtrl,
-      _embeddingApiKeyCtrl,
-      _embeddingModelCtrl;
   bool _initialized = false;
   bool _modeSaving = false;
-  bool _aiSaving = false;
-  bool _chatAiSaving = false;
-  bool _imageAiSaving = false;
-  bool _embeddingSaving = false;
+  Timer? _autoSaveTimer;
+  bool _chatDirty = false;
+  bool _summaryDirty = false;
+  bool _imageDirty = false;
+  SettingsNotifier? _settingsNotifier;
 
   @override
   void initState() {
@@ -49,14 +50,17 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
     _imageAiBaseUrlCtrl = TextEditingController();
     _imageAiApiKeyCtrl = TextEditingController();
     _imageAiModelCtrl = TextEditingController();
-    _embeddingBaseUrlCtrl = TextEditingController();
-    _embeddingApiKeyCtrl = TextEditingController();
-    _embeddingModelCtrl = TextEditingController();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _refreshHostedCapabilities();
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _settingsNotifier = ref.read(settingsProvider.notifier);
     final s = ref.read(settingsProvider).valueOrNull;
     if (s != null) _initializeControllers(s);
   }
@@ -73,13 +77,12 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
     _imageAiBaseUrlCtrl.text = settings.imageAiBaseUrl;
     _imageAiApiKeyCtrl.text = settings.imageAiApiKey;
     _imageAiModelCtrl.text = settings.imageAiModel;
-    _embeddingBaseUrlCtrl.text = settings.embeddingBaseUrl;
-    _embeddingApiKeyCtrl.text = settings.embeddingApiKey;
-    _embeddingModelCtrl.text = settings.embeddingModel;
   }
 
   @override
   void dispose() {
+    _autoSaveTimer?.cancel();
+    unawaited(_flushAutoSaves());
     _aiBaseUrlCtrl.dispose();
     _aiApiKeyCtrl.dispose();
     _aiModelCtrl.dispose();
@@ -89,91 +92,92 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
     _imageAiBaseUrlCtrl.dispose();
     _imageAiApiKeyCtrl.dispose();
     _imageAiModelCtrl.dispose();
-    _embeddingBaseUrlCtrl.dispose();
-    _embeddingApiKeyCtrl.dispose();
-    _embeddingModelCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _saveAi() async {
-    setState(() => _aiSaving = true);
-    await ref
-        .read(settingsProvider.notifier)
-        .setAiConfig(
-          baseUrl: _aiBaseUrlCtrl.text.trim(),
-          apiKey: _aiApiKeyCtrl.text.trim(),
-          model: _aiModelCtrl.text.trim(),
-        );
-    if (mounted) {
-      setState(() => _aiSaving = false);
-      showAppSnackBar(
-        context,
-        message: ref.read(stringsProvider).aiSettingsSaved,
-      );
-    }
+  void _refreshHostedCapabilities() {
+    if (ref.read(currentSessionProvider) == null) return;
+    HostedAiCapabilitiesCache.instance.clear();
+    ref.invalidate(hostedAiCapabilitiesProvider);
   }
 
-  Future<void> _saveChatAi() async {
-    setState(() => _chatAiSaving = true);
-    await ref
-        .read(settingsProvider.notifier)
-        .setChatAiConfig(
-          baseUrl: _chatAiBaseUrlCtrl.text.trim(),
-          apiKey: _chatAiApiKeyCtrl.text.trim(),
-          model: _chatAiModelCtrl.text.trim(),
-        );
-    if (mounted) {
-      setState(() => _chatAiSaving = false);
-      showAppSnackBar(
-        context,
-        message: ref.read(stringsProvider).aiSettingsSaved,
-      );
-    }
+  void _scheduleAutoSave({
+    bool chat = false,
+    bool summary = false,
+    bool image = false,
+  }) {
+    if (chat) _chatDirty = true;
+    if (summary) _summaryDirty = true;
+    if (image) _imageDirty = true;
+    _autoSaveTimer?.cancel();
+    _autoSaveTimer = Timer(_autoSaveDelay, () {
+      unawaited(_flushAutoSaves());
+    });
   }
 
-  Future<void> _saveImageAi() async {
-    setState(() => _imageAiSaving = true);
-    await ref
-        .read(settingsProvider.notifier)
-        .setImageAiConfig(
-          baseUrl: _imageAiBaseUrlCtrl.text.trim(),
-          apiKey: _imageAiApiKeyCtrl.text.trim(),
-          model: _imageAiModelCtrl.text.trim(),
-        );
-    if (mounted) {
-      setState(() => _imageAiSaving = false);
-      showAppSnackBar(
-        context,
-        message: ref.read(stringsProvider).aiSettingsSaved,
-      );
-    }
-  }
+  Future<void> _flushAutoSaves() async {
+    final notifier = _settingsNotifier;
+    if (notifier == null) return;
 
-  Future<void> _saveEmbedding() async {
-    setState(() => _embeddingSaving = true);
-    await ref
-        .read(settingsProvider.notifier)
-        .setEmbeddingConfig(
-          baseUrl: _embeddingBaseUrlCtrl.text.trim(),
-          apiKey: _embeddingApiKeyCtrl.text.trim(),
-          model: _embeddingModelCtrl.text.trim(),
+    final saveChat = _chatDirty;
+    final saveSummary = _summaryDirty;
+    final saveImage = _imageDirty;
+    if (!saveChat && !saveSummary && !saveImage) return;
+
+    _chatDirty = false;
+    _summaryDirty = false;
+    _imageDirty = false;
+
+    final chatBaseUrl = _chatAiBaseUrlCtrl.text.trim();
+    final chatApiKey = _chatAiApiKeyCtrl.text.trim();
+    final chatModel = _chatAiModelCtrl.text.trim();
+    final aiBaseUrl = _aiBaseUrlCtrl.text.trim();
+    final aiApiKey = _aiApiKeyCtrl.text.trim();
+    final aiModel = _aiModelCtrl.text.trim();
+    final imageBaseUrl = _imageAiBaseUrlCtrl.text.trim();
+    final imageApiKey = _imageAiApiKeyCtrl.text.trim();
+    final imageModel = _imageAiModelCtrl.text.trim();
+
+    try {
+      if (saveChat) {
+        await notifier.setChatAiConfig(
+          baseUrl: chatBaseUrl,
+          apiKey: chatApiKey,
+          model: chatModel,
         );
-    if (mounted) {
-      setState(() => _embeddingSaving = false);
-      showAppSnackBar(
-        context,
-        message: ref.read(stringsProvider).aiSettingsSaved,
-      );
+      }
+      if (saveSummary) {
+        await notifier.setAiConfig(
+          baseUrl: aiBaseUrl,
+          apiKey: aiApiKey,
+          model: aiModel,
+        );
+      }
+      if (saveImage) {
+        await notifier.setImageAiConfig(
+          baseUrl: imageBaseUrl,
+          apiKey: imageApiKey,
+          model: imageModel,
+        );
+      }
+    } catch (_) {
+      // Ignore late flushes if the provider container was already disposed.
     }
   }
 
   Future<void> _toggleHosted(bool enabled) async {
     if (_modeSaving || ref.read(currentSessionProvider) == null) return;
     setState(() => _modeSaving = true);
-    await ref
-        .read(settingsProvider.notifier)
-        .setAiProviderMode(enabled ? 1 : 0);
-    if (mounted) setState(() => _modeSaving = false);
+    try {
+      await ref
+          .read(settingsProvider.notifier)
+          .setAiProviderMode(enabled ? 1 : 0);
+      if (enabled && mounted) {
+        _refreshHostedCapabilities();
+      }
+    } finally {
+      if (mounted) setState(() => _modeSaving = false);
+    }
   }
 
   @override
@@ -337,18 +341,23 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
                       s.baseUrl,
                       _chatAiBaseUrlCtrl,
                       'https://api.openai.com/v1',
+                      onChanged: (_) => _scheduleAutoSave(chat: true),
                     ),
                     _field(
                       s.apiKey,
                       _chatAiApiKeyCtrl,
                       'sk-...',
                       obscured: true,
+                      onChanged: (_) => _scheduleAutoSave(chat: true),
                     ),
-                    _field(s.model, _chatAiModelCtrl, 'gpt-4o-mini'),
+                    _field(
+                      s.model,
+                      _chatAiModelCtrl,
+                      'gpt-4o-mini',
+                      onChanged: (_) => _scheduleAutoSave(chat: true),
+                    ),
                   ],
-                  saving: _chatAiSaving,
-                  onSave: _saveChatAi,
-                  saveLabel: s.saveAiSettings,
+                  onEditingComplete: () => unawaited(_flushAutoSaves()),
                   theme: theme,
                   cardColor: cardColor,
                   outlineColor: outlineColor,
@@ -363,13 +372,23 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
                       s.baseUrl,
                       _aiBaseUrlCtrl,
                       'https://api.openai.com/v1',
+                      onChanged: (_) => _scheduleAutoSave(summary: true),
                     ),
-                    _field(s.apiKey, _aiApiKeyCtrl, 'sk-...', obscured: true),
-                    _field(s.model, _aiModelCtrl, 'gpt-4o-mini'),
+                    _field(
+                      s.apiKey,
+                      _aiApiKeyCtrl,
+                      'sk-...',
+                      obscured: true,
+                      onChanged: (_) => _scheduleAutoSave(summary: true),
+                    ),
+                    _field(
+                      s.model,
+                      _aiModelCtrl,
+                      'gpt-4o-mini',
+                      onChanged: (_) => _scheduleAutoSave(summary: true),
+                    ),
                   ],
-                  saving: _aiSaving,
-                  onSave: _saveAi,
-                  saveLabel: s.saveAiSettings,
+                  onEditingComplete: () => unawaited(_flushAutoSaves()),
                   theme: theme,
                   cardColor: cardColor,
                   outlineColor: outlineColor,
@@ -384,67 +403,29 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
                       s.baseUrl,
                       _imageAiBaseUrlCtrl,
                       'https://api.openai.com/v1',
+                      onChanged: (_) => _scheduleAutoSave(image: true),
                     ),
                     _field(
                       s.apiKey,
                       _imageAiApiKeyCtrl,
                       'sk-...',
                       obscured: true,
+                      onChanged: (_) => _scheduleAutoSave(image: true),
                     ),
-                    _field(s.model, _imageAiModelCtrl, 'mimo-v2.5'),
+                    _field(
+                      s.model,
+                      _imageAiModelCtrl,
+                      'mimo-v2.5',
+                      onChanged: (_) => _scheduleAutoSave(image: true),
+                    ),
                   ],
-                  saving: _imageAiSaving,
-                  onSave: _saveImageAi,
-                  saveLabel: s.saveAiSettings,
+                  onEditingComplete: () => unawaited(_flushAutoSaves()),
                   theme: theme,
                   cardColor: cardColor,
                   outlineColor: outlineColor,
                   isDark: isDark,
                 ),
               ],
-              const SizedBox(height: 14),
-              SectionLabel(label: s.embeddingSection, theme: theme),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  s.usingBuiltIn,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              _ApiCard(
-                key: const ValueKey('embedding-config-card'),
-                icon: Icons.hub_rounded,
-                title: s.embeddingSection,
-                fields: [
-                  _field(
-                    s.baseUrl,
-                    _embeddingBaseUrlCtrl,
-                    AppSettings.defaultEmbeddingBaseUrl,
-                  ),
-                  _field(
-                    s.apiKey,
-                    _embeddingApiKeyCtrl,
-                    'sk-...',
-                    obscured: true,
-                  ),
-                  _field(
-                    s.model,
-                    _embeddingModelCtrl,
-                    AppSettings.defaultEmbeddingModel,
-                  ),
-                ],
-                saving: _embeddingSaving,
-                onSave: _saveEmbedding,
-                saveLabel: s.saveAiSettings,
-                theme: theme,
-                cardColor: cardColor,
-                outlineColor: outlineColor,
-                isDark: isDark,
-              ),
             ],
           ),
         ),
@@ -457,15 +438,30 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
     TextEditingController ctrl,
     String hint, {
     bool obscured = false,
-  }) => _Field(label: label, controller: ctrl, hint: hint, obscured: obscured);
+    ValueChanged<String>? onChanged,
+  }) => _Field(
+    label: label,
+    controller: ctrl,
+    hint: hint,
+    obscured: obscured,
+    onChanged: onChanged,
+  );
 
   String _hostedTextValue(String value, List<String> options) {
-    return options.contains(value) ? value : AppSettings.defaultHostedTextModel;
+    if (options.contains(value)) return value;
+    if (options.contains(AppSettings.defaultHostedTextModel)) {
+      return AppSettings.defaultHostedTextModel;
+    }
+    return options.isNotEmpty ? options.first : AppSettings.defaultHostedTextModel;
   }
 
   String _hostedVisionValue(String value, List<String> options) {
-    return options.contains(value)
-        ? value
+    if (options.contains(value)) return value;
+    if (options.contains(AppSettings.defaultHostedVisionModel)) {
+      return AppSettings.defaultHostedVisionModel;
+    }
+    return options.isNotEmpty
+        ? options.first
         : AppSettings.defaultHostedVisionModel;
   }
 }
@@ -475,11 +471,13 @@ class _Field {
   final TextEditingController controller;
   final String hint;
   final bool obscured;
+  final ValueChanged<String>? onChanged;
   _Field({
     required this.label,
     required this.controller,
     required this.hint,
     this.obscured = false,
+    this.onChanged,
   });
 }
 
@@ -487,22 +485,17 @@ class _ApiCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final List<_Field> fields;
-  final bool saving;
-  final VoidCallback onSave;
-  final String saveLabel;
+  final VoidCallback onEditingComplete;
   final ThemeData theme;
   final Color cardColor;
   final Color outlineColor;
   final bool isDark;
 
   const _ApiCard({
-    super.key,
     required this.icon,
     required this.title,
     required this.fields,
-    required this.saving,
-    required this.onSave,
-    required this.saveLabel,
+    required this.onEditingComplete,
     required this.theme,
     required this.cardColor,
     required this.outlineColor,
@@ -530,19 +523,22 @@ class _ApiCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          for (final field in fields) ...[
+          for (var i = 0; i < fields.length; i++) ...[
             Text(
-              field.label,
+              fields[i].label,
               style: theme.textTheme.labelLarge?.copyWith(
                 color: isDark ? Colors.white70 : const Color(0xFF4A6678),
               ),
             ),
             const SizedBox(height: 6),
             TextField(
-              controller: field.controller,
-              obscureText: field.obscured,
+              controller: fields[i].controller,
+              obscureText: fields[i].obscured,
+              onChanged: fields[i].onChanged,
+              onEditingComplete: onEditingComplete,
+              onTapOutside: (_) => onEditingComplete(),
               decoration: InputDecoration(
-                hintText: field.hint,
+                hintText: fields[i].hint,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -553,25 +549,8 @@ class _ApiCard extends StatelessWidget {
               ),
               style: theme.textTheme.bodyMedium,
             ),
-            const SizedBox(height: 14),
+            if (i < fields.length - 1) const SizedBox(height: 14),
           ],
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: saving ? null : onSave,
-              icon: saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save_rounded),
-              label: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(saving ? '' : saveLabel),
-              ),
-            ),
-          ),
         ],
       ),
     );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../utils/app_log.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -170,7 +171,8 @@ class ChatSessionsNotifier extends StateNotifier<AsyncValue<ChatSessionState>> {
         await _ref
             .read(chatAttachmentServiceProvider)
             .deletePersistedIds(deletion.attachmentIds);
-      } catch (_) {
+      } catch (error, stackTrace) {
+        AppLog.warn('chat.attachmentCleanup', error, stackTrace);
         attachmentCleanupCompleted = false;
       }
     }
@@ -196,7 +198,8 @@ class ChatSessionsNotifier extends StateNotifier<AsyncValue<ChatSessionState>> {
           expectedOwnerUserId: expectedOwner,
         );
         await repository.completeAiRunCancellation(deletion.threadId, runId);
-      } catch (_) {
+      } catch (error, stackTrace) {
+        AppLog.warn('chat.runCancel', error, stackTrace);
         // The tombstone retains this run id. A lifecycle resume or the next
         // process start retries the idempotent backend cancellation.
       }
@@ -481,7 +484,8 @@ class ChatSessionsNotifier extends StateNotifier<AsyncValue<ChatSessionState>> {
               found.runId,
               expectedOwnerUserId: expectedOwnerUserId,
             );
-          } catch (_) {
+          } catch (error, stackTrace) {
+            AppLog.warn('chat.recoverRun', error, stackTrace);
             retryNeeded = true;
           }
           continue;
@@ -501,7 +505,8 @@ class ChatSessionsNotifier extends StateNotifier<AsyncValue<ChatSessionState>> {
         retryNeeded =
             retryNeeded ||
             (!error.accountMismatch && (error.retryable || !error.notFound));
-      } catch (_) {
+      } catch (error, stackTrace) {
+        AppLog.warn('chat.recoverRun', error, stackTrace);
         retryNeeded = true;
       }
     }
@@ -792,7 +797,8 @@ class ChatSessionsNotifier extends StateNotifier<AsyncValue<ChatSessionState>> {
           expectedRequestKey: message.aiRunRequestKey,
           runId: message.aiRunId!,
         );
-      } catch (_) {
+      } catch (error, stackTrace) {
+        AppLog.warn('chat.runMarker', error, stackTrace);
         // Preserve the marker and continue with other runs. A later lifecycle
         // signal or process start retries this one independently.
       }

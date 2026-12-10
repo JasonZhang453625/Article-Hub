@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../shared/utils/app_log.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -91,7 +92,8 @@ class AuthService {
     if (raw is! Map) return null;
     try {
       return AuthSession.fromJson(Map<String, dynamic>.from(raw));
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('auth.session.decode', error, stackTrace);
       // A session written by an older build must not poison every future
       // startup. The user's articles remain in their other Hive boxes.
       await clearLocalSession();

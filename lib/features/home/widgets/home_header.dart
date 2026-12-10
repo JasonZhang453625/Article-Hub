@@ -122,10 +122,7 @@ class _HomeHeaderState extends ConsumerState<HomeHeader> {
   }
 
   String _buildVersionLabel(PackageInfo packageInfo) {
-    final buildNumber = packageInfo.buildNumber.trim();
-    final versionSuffix = buildNumber.isEmpty
-        ? packageInfo.version
-        : '${packageInfo.version}+$buildNumber';
-    return 'Version $versionSuffix';
+    final version = packageInfo.version.trim();
+    return version.isEmpty ? 'Version' : 'Version $version';
   }
 }

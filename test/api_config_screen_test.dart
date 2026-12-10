@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memora/data/models/settings.dart';
 import 'package:memora/data/services/auth_service.dart';
+import 'package:memora/data/services/hosted_ai_capabilities.dart';
 import 'package:memora/features/settings/api_config_screen.dart';
 import 'package:memora/shared/widgets/animated_dropdown.dart';
 import 'package:memora/shared/providers/auth_provider.dart';
@@ -17,6 +18,7 @@ void main() {
     WidgetTester tester, {
     required AuthSession? session,
     required AppSettings settings,
+    VoidCallback? onCapabilitiesFetch,
   }) async {
     final auth = _TestAuthController(session);
     late final ProviderContainer container;
@@ -25,6 +27,14 @@ void main() {
         overrides: [
           hiveInitProvider.overrideWith((ref) => Completer<void>().future),
           authControllerProvider.overrideWith((ref) => auth),
+          hostedAiCapabilitiesProvider.overrideWith((ref) async {
+            onCapabilitiesFetch?.call();
+            return const HostedAiCapabilities(
+              chatModels: ['deepseek-v4.1-flash', 'mimo-v2.6-flash'],
+              summaryModels: ['deepseek-v4.1-flash', 'mimo-v2.6-flash'],
+              visionModels: ['mimo-v2.6-flash'],
+            );
+          }),
           languageIndexProvider.overrideWith((ref) => 2),
           settingsProvider.overrideWith((ref) {
             return _UiSettingsNotifier(ref, settings);
@@ -65,19 +75,25 @@ void main() {
       expect(find.byKey(const ValueKey('hosted-chat-card')), findsNothing);
       expect(
         find.byKey(const ValueKey('embedding-config-card')),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.byType(FilledButton), findsNothing);
     },
   );
 
   testWidgets('signed-in user can enable hosted mode and see three selectors', (
     tester,
   ) async {
+    var capabilitiesFetches = 0;
     final container = await pumpScreen(
       tester,
       session: _session(),
       settings: AppSettings(),
+      onCapabilitiesFetch: () => capabilitiesFetches++,
     );
+
+    expect(capabilitiesFetches, greaterThanOrEqualTo(1));
+    final fetchesBeforeToggle = capabilitiesFetches;
 
     var tile = tester.widget<SwitchListTile>(
       find.byKey(const ValueKey('hosted-ai-switch')),
@@ -88,6 +104,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('hosted-ai-switch')));
     await tester.pump(const Duration(milliseconds: 250));
 
+    expect(capabilitiesFetches, greaterThan(fetchesBeforeToggle));
     tile = tester.widget<SwitchListTile>(
       find.byKey(const ValueKey('hosted-ai-switch')),
     );
@@ -97,7 +114,28 @@ void main() {
     expect(find.byKey(const ValueKey('hosted-summary-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('hosted-vision-card')), findsOneWidget);
     expect(find.byType(AnimatedDropdownButton<String>), findsNWidgets(3));
-    expect(find.byKey(const ValueKey('embedding-config-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('embedding-config-card')), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+  });
+
+  testWidgets('BYOK text edits auto-save without a save button', (
+    tester,
+  ) async {
+    final container = await pumpScreen(
+      tester,
+      session: null,
+      settings: AppSettings(aiModel: 'old-model'),
+    );
+
+    final modelFields = find.widgetWithText(TextField, 'old-model');
+    expect(modelFields, findsOneWidget);
+    await tester.enterText(modelFields, 'deepseek-v4.1-flash');
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(
+      container.read(settingsProvider).valueOrNull?.aiModel,
+      'deepseek-v4.1-flash',
+    );
   });
 }
 
@@ -120,6 +158,50 @@ class _UiSettingsNotifier extends SettingsNotifier {
         hostedAiModel: hostedModel,
         hostedChatModel: hostedChatModel,
         hostedVisionModel: hostedVisionModel,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setAiConfig({
+    String? baseUrl,
+    String? apiKey,
+    String? model,
+  }) async {
+    final current = state.value!;
+    state = AsyncValue.data(
+      current.copyWith(aiBaseUrl: baseUrl, aiApiKey: apiKey, aiModel: model),
+    );
+  }
+
+  @override
+  Future<void> setChatAiConfig({
+    String? baseUrl,
+    String? apiKey,
+    String? model,
+  }) async {
+    final current = state.value!;
+    state = AsyncValue.data(
+      current.copyWith(
+        chatAiBaseUrl: baseUrl,
+        chatAiApiKey: apiKey,
+        chatAiModel: model,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setImageAiConfig({
+    String? baseUrl,
+    String? apiKey,
+    String? model,
+  }) async {
+    final current = state.value!;
+    state = AsyncValue.data(
+      current.copyWith(
+        imageAiBaseUrl: baseUrl,
+        imageAiApiKey: apiKey,
+        imageAiModel: model,
       ),
     );
   }

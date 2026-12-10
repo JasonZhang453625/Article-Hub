@@ -9,6 +9,7 @@ import '../../data/services/ai_service.dart';
 import '../../data/services/agent_client_tool_store.dart';
 import '../../data/services/chat_model_capabilities.dart';
 import '../../data/services/conversation_feedback_service.dart';
+import '../../data/services/diagnostic_report_service.dart';
 import '../../data/services/embedding_service.dart';
 import '../../data/services/hosted_ai_capabilities.dart';
 import '../../data/services/hosted_agent_service.dart';
@@ -80,6 +81,15 @@ final conversationFeedbackServiceProvider =
       return service;
     });
 
+final diagnosticReportServiceProvider = Provider<DiagnosticReportService>((ref) {
+  final service = DiagnosticReportService(
+    getSession: () => ref.read(currentSessionProvider),
+    refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
+  );
+  ref.onDispose(service.dispose);
+  return service;
+});
+
 /// Effective hosted mode is account-bound. A persisted hosted preference is
 /// deliberately ignored while signed out, so every capability falls back to
 /// its BYOK configuration.
@@ -138,20 +148,21 @@ final hostedAgentImageInputCapabilitiesProvider =
       final settings = ref.watch(settingsProvider).valueOrNull;
       if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
       final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
-      return hostedAgentImageInputForModel(
-        capabilities,
-        settings.hostedChatModel,
-      );
+      final model =
+          resolveHostedChatRunModel(capabilities, settings.hostedChatModel) ??
+          settings.hostedChatModel;
+      return hostedAgentImageInputForModel(capabilities, model);
     });
 
 final hostedAgentClientToolsCapabilitiesProvider =
     Provider<HostedAgentClientToolsCapabilities?>((ref) {
       final settings = ref.watch(settingsProvider).valueOrNull;
       if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
-      return hostedAgentClientToolsForModel(
-        ref.watch(hostedAiCapabilitiesProvider).valueOrNull,
-        settings.hostedChatModel,
-      );
+      final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
+      final model =
+          resolveHostedChatRunModel(capabilities, settings.hostedChatModel) ??
+          settings.hostedChatModel;
+      return hostedAgentClientToolsForModel(capabilities, model);
     });
 
 final chatModelSupportsImageInputProvider = Provider<bool>((ref) {
@@ -212,12 +223,13 @@ final hostedAiConfiguredProvider = Provider<bool>((ref) {
 final hostedAgentServiceProvider = Provider<HostedAgentService?>((ref) {
   final settings = ref.watch(settingsProvider).valueOrNull;
   if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
-  if (settings.hostedChatModel.trim().isEmpty) return null;
   final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
-  final chatRuns = hostedChatRunsForModel(
+  final model = resolveHostedChatRunModel(
     capabilities,
     settings.hostedChatModel,
   );
+  if (model == null) return null;
+  final chatRuns = hostedChatRunsForModel(capabilities, model);
   if (chatRuns == null) return null;
   final imageCapabilities = ref.watch(
     hostedAgentImageInputCapabilitiesProvider,
@@ -225,7 +237,7 @@ final hostedAgentServiceProvider = Provider<HostedAgentService?>((ref) {
   return HostedAgentService(
     getSession: () => ref.read(currentSessionProvider),
     refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
-    model: settings.hostedChatModel.trim(),
+    model: model,
     maxImages: _lowerLimit(
       chatRuns.maxImages,
       imageCapabilities == null
@@ -349,23 +361,15 @@ final hostedSummaryTaskRunServiceProvider = Provider<HostedTaskRunService?>((
 ) {
   final settings = ref.watch(settingsProvider).valueOrNull;
   if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
-  final model = settings.hostedAiModel.trim();
   final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
   final tasks = capabilities?.agentTasks;
-  const requiredProfiles = {
-    'summary.chunk',
-    'summary.final',
-    'memory.tags',
-    'memory.folder',
-  };
-  if (model.isEmpty ||
-      capabilities == null ||
-      !capabilities.agentAvailable ||
-      capabilities.agentProtocolVersion < hostedTaskProtocolVersion ||
+  final model = resolveHostedSummaryTaskModel(
+    capabilities,
+    settings.hostedAiModel,
+  );
+  if (model == null ||
       tasks == null ||
-      requiredProfiles.any(
-        (profile) => tasks.profileForModel(profile, model) == null,
-      )) {
+      capabilities!.agentProtocolVersion < hostedTaskProtocolVersion) {
     return null;
   }
   return HostedTaskRunService(
@@ -383,21 +387,22 @@ final hostedSummaryTaskRunServiceProvider = Provider<HostedTaskRunService?>((
 final hostedChatTaskRunServiceProvider = Provider<HostedTaskRunService?>((ref) {
   final settings = ref.watch(settingsProvider).valueOrNull;
   if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
-  final model = settings.hostedChatModel.trim();
   final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
   final tasks = capabilities?.agentTasks;
-  if (model.isEmpty ||
-      capabilities == null ||
-      !capabilities.agentAvailable ||
-      capabilities.agentProtocolVersion < hostedTaskProtocolVersion ||
-      tasks?.profileForModel('retrieval.rewrite', model) == null) {
+  final model = resolveHostedChatTaskModel(
+    capabilities,
+    settings.hostedChatModel,
+  );
+  if (model == null ||
+      tasks == null ||
+      capabilities!.agentProtocolVersion < hostedTaskProtocolVersion) {
     return null;
   }
   return HostedTaskRunService(
     getSession: () => ref.read(currentSessionProvider),
     refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
     model: model,
-    maxBodyBytes: tasks!.maxBodyBytes,
+    maxBodyBytes: tasks.maxBodyBytes,
     runStore: ref.watch(hostedTaskRunStoreProvider),
     onTokensUsed: (tokens) {
       ref.read(settingsProvider.notifier).addTokenUsage(tokens);
@@ -410,13 +415,12 @@ final summaryAiGatewayProvider = Provider<AiGateway?>((ref) {
   if (settings == null) return null;
 
   if (ref.watch(hostedAiEnabledProvider)) {
-    if (settings.hostedAiModel.trim().isEmpty) return null;
     final taskRuns = ref.watch(hostedSummaryTaskRunServiceProvider);
     if (taskRuns == null) return null;
     final gateway = HostedAiService(
       getSession: () => ref.read(currentSessionProvider),
       refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
-      model: settings.hostedAiModel.trim(),
+      model: taskRuns.model,
       purpose: HostedAiPurpose.summary,
       taskGateway: taskRuns,
     );
@@ -445,13 +449,19 @@ final chatAiGatewayProvider = Provider<AiGateway?>((ref) {
   if (settings == null) return null;
 
   if (ref.watch(hostedAiEnabledProvider)) {
-    if (settings.hostedChatModel.trim().isEmpty) return null;
+    final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
+    final taskRuns = ref.watch(hostedChatTaskRunServiceProvider);
+    final model =
+        resolveHostedChatRunModel(capabilities, settings.hostedChatModel) ??
+        taskRuns?.model ??
+        settings.hostedChatModel.trim();
+    if (model.isEmpty) return null;
     final gateway = HostedAiService(
       getSession: () => ref.read(currentSessionProvider),
       refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
-      model: settings.hostedChatModel.trim(),
+      model: model,
       purpose: HostedAiPurpose.chat,
-      taskGateway: ref.watch(hostedChatTaskRunServiceProvider),
+      taskGateway: taskRuns,
     );
     gateway.onTokensUsed = (tokens) {
       ref.read(settingsProvider.notifier).addTokenUsage(tokens);

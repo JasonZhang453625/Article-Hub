@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/utils/app_log.dart';
 import 'dart:collection';
 import 'dart:developer' as developer;
 import 'dart:io' show File, Platform;
@@ -124,7 +125,9 @@ class _ShareHandlerState extends ConsumerState<ShareHandler>
       if (path != null && path.isNotEmpty && mounted) {
         _handleBackupFile(path);
       }
-    } catch (_) {}
+    } catch (error, stackTrace) {
+      AppLog.warn('share.initialBackup', error, stackTrace);
+    }
   }
 
   // ── Warm share (app already running) ──
@@ -295,7 +298,8 @@ class _ShareHandlerState extends ConsumerState<ShareHandler>
       if (file.existsSync()) {
         await file.delete();
       }
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('share.importBackup', error, stackTrace);
       if (mounted) {
         showAppSnackBar(context, message: 'Failed to import backup file');
       }

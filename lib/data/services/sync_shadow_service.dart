@@ -1,4 +1,5 @@
 import 'package:hive_flutter/hive_flutter.dart';
+import '../../shared/utils/app_log.dart';
 
 import 'sync_payload_policy.dart';
 
@@ -109,7 +110,8 @@ class SyncShadowService {
         await box.put(_key(accountId, collection, itemId), shadow.toJson());
       }
       return shadow;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('sync.shadow.reset', error, stackTrace);
       await box.delete(_key(accountId, collection, itemId));
       return null;
     }

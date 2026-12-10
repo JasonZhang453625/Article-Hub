@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-
-import '../../shared/widgets/glass_surface.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../config/routes.dart';
 import '../../data/models/passage.dart';
 import '../../shared/providers/pipeline_provider.dart';
 import '../../shared/providers/locale_provider.dart';
@@ -9,6 +11,8 @@ import '../../shared/providers/passage_providers.dart';
 import '../../shared/utils/locale_strings.dart';
 import '../../shared/utils/processing_error_messages.dart';
 import '../../shared/utils/snackbar_helpers.dart';
+import '../../shared/widgets/glass_surface.dart';
+import 'diagnostics_strings.dart';
 
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key});
@@ -24,7 +28,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final pendingAsync = ref.watch(pendingArticlesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.tabInbox)),
+      appBar: AppBar(
+        title: Text(s.tabInbox),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.bug_report_outlined),
+            tooltip: s.diagnosticsTitle,
+            onPressed: () => context.push(AppRoutes.diagnostics),
+          ),
+        ],
+      ),
       body: pendingAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
@@ -184,6 +197,7 @@ class _InboxTile extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return ListTile(
+      onTap: showRetry ? () => _showErrorDetails(context, s) : null,
       leading: Icon(
         _statusIcon(article.processingStatus),
         color: _statusColor(article.processingStatus, colorScheme),
@@ -261,6 +275,86 @@ class _InboxTile extends ConsumerWidget {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  void _showErrorDetails(BuildContext context, LocaleStrings s) {
+    final raw = (article.processingError ?? '').trim();
+    final stage = article.processingStage?.name ?? '-';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.errorDetailsTitle,
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                article.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '${s.errorDetailsStage}: $stage    ${s.errorDetailsRetries}: ${article.retryCount}',
+              ),
+              const SizedBox(height: 8),
+              Text(
+                s.errorDetailsRaw,
+                style: Theme.of(ctx).textTheme.labelMedium,
+              ),
+              const SizedBox(height: 4),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    raw.isEmpty ? '-' : raw,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: Text(s.diagnosticsCopy),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(
+                          text:
+                              'article=${article.id} stage=$stage retries=${article.retryCount}\n$raw',
+                        ),
+                      );
+                      if (!ctx.mounted) return;
+                      showAppSnackBar(ctx, message: s.diagnosticsCopied);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      context.push(AppRoutes.diagnostics);
+                    },
+                    child: Text(s.errorDetailsOpenLog),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

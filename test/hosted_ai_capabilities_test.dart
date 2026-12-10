@@ -522,6 +522,108 @@ void main() {
       expect(cache.isFreshFor('user-b-device-b'), isFalse);
     });
   });
+
+  group('hosted model resolution fallback', () {
+    HostedAiCapabilities buildCapabilities() {
+      return HostedAiCapabilities.fromJson({
+        'chat': {
+          'models': ['deepseek-v4.1-flash', 'mimo-v2.6-flash'],
+          'available': true,
+        },
+        'summary': {
+          'models': ['deepseek-v4.1-flash', 'mimo-v2.6-flash'],
+          'available': true,
+        },
+        'image': {
+          'providers': [
+            {
+              'provider': 'mimo',
+              'models': ['mimo-v2.6-flash'],
+              'available': true,
+            },
+          ],
+        },
+        'agent': {
+          'available': true,
+          'protocolVersion': 4,
+          'chatRuns': {
+            ..._chatRunsV2(),
+            'models': ['deepseek-v4.1-flash', 'mimo-v2.6-flash'],
+          },
+          'tasks': {
+            'version': 1,
+            'createEndpoint': '/ai/tasks/runs',
+            'maxBodyBytes': 131072,
+            'profiles': [
+              for (final id in hostedSummaryTaskProfiles)
+                {
+                  'id': id,
+                  'version': 1,
+                  'resultSchemaVersion': 1,
+                  'providerKind': 'summary',
+                  'quotaKind': 'summary',
+                  'durable': true,
+                  'requiresImages': false,
+                  'available': true,
+                  'models': ['deepseek-v4.1-flash', 'mimo-v2.6-flash'],
+                },
+              {
+                'id': 'retrieval.rewrite',
+                'version': 1,
+                'resultSchemaVersion': 1,
+                'providerKind': 'chat',
+                'quotaKind': 'chat',
+                'durable': true,
+                'requiresImages': false,
+                'available': true,
+                'models': ['deepseek-v4.1-flash', 'mimo-v2.6-flash'],
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    test('falls back to server-advertised model when saved model is retired', () {
+      final capabilities = buildCapabilities();
+
+      expect(
+        resolveHostedSummaryTaskModel(capabilities, 'mimo-v2.6'),
+        'deepseek-v4.1-flash',
+      );
+      expect(
+        resolveHostedSummaryTaskModel(capabilities, 'mimo-v2.6-flash'),
+        'mimo-v2.6-flash',
+      );
+      expect(
+        resolveHostedChatTaskModel(capabilities, 'deepseek-v4-pro'),
+        'deepseek-v4.1-flash',
+      );
+      expect(
+        resolveHostedChatRunModel(capabilities, 'deepseek-v4-pro'),
+        'deepseek-v4.1-flash',
+      );
+      expect(
+        resolveHostedVisionModel(capabilities, 'sensenova-6.8-flash-lite'),
+        'mimo-v2.6-flash',
+      );
+    });
+
+    test('stays fail-closed when capabilities or protocol are unavailable', () {
+      expect(resolveHostedSummaryTaskModel(null, 'mimo-v2.6'), isNull);
+      final v3Only = HostedAiCapabilities.fromJson({
+        'summary': {
+          'models': ['deepseek-v4.1-flash'],
+          'available': true,
+        },
+        'agent': {'available': true, 'protocolVersion': 3},
+      });
+      expect(
+        resolveHostedSummaryTaskModel(v3Only, 'deepseek-v4.1-flash'),
+        isNull,
+      );
+    });
+  });
 }
 
 AuthSession _session({

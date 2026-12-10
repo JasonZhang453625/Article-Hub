@@ -6,6 +6,7 @@ import '../features/chat/chat_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/guide/user_guide_screen.dart';
 import '../features/add_passage/add_passage_screen.dart';
+import '../features/inbox/diagnostics_screen.dart';
 import '../features/inbox/inbox_screen.dart';
 import '../features/reader/reader_screen.dart';
 import '../features/reader/summary_screen.dart';
@@ -33,6 +34,7 @@ class AppRoutes {
   static const String settingsOther = '/settings/other';
   static const String sourcePlatforms = '/settings/source-platforms';
   static const String userGuide = '/guide';
+  static const String diagnostics = '/diagnostics';
   static const String settingsAccount = '/settings/account';
   static const String settingsLogin = '/settings/login';
   static const String settingsSyncConflicts = '/settings/sync-conflicts';
@@ -165,6 +167,11 @@ final appRouter = GoRouter(
       ],
     ),
     // Overlay routes (push on top of shell)
+    GoRoute(
+      path: AppRoutes.diagnostics,
+      pageBuilder: (context, state) =>
+          _buildPage(state: state, child: const DiagnosticsScreen()),
+    ),
     GoRoute(
       path: AppRoutes.addArticle,
       pageBuilder: (context, state) => _buildPage(

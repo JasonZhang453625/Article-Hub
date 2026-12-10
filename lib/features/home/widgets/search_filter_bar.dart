@@ -77,6 +77,7 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
             child: Row(
               children: [
                 const AccountUpdateButton(),
+                const SizedBox(width: 10),
                 Expanded(
                   child: GlassSearchField(
                     controller: _searchController,
@@ -98,7 +99,7 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
           ),
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               _SourceChip(
                 label: s.filterAll,

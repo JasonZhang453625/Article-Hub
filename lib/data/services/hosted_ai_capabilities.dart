@@ -385,6 +385,117 @@ HostedChatRunCapabilities? hostedChatRunsForModel(
   return chatRuns;
 }
 
+const Set<String> hostedSummaryTaskProfiles = {
+  'summary.chunk',
+  'summary.final',
+  'memory.tags',
+  'memory.folder',
+};
+
+/// Resolves [configuredModel] to an executable protocol-v4 task model,
+/// falling back to the first advertised candidate that supports all
+/// [requiredProfiles] when a persisted model id is retired or renamed.
+String? resolveHostedTaskModel(
+  HostedAiCapabilities? capabilities, {
+  required String configuredModel,
+  required Set<String> requiredProfiles,
+  List<String> preferredModels = const [],
+}) {
+  final tasks = capabilities?.agentTasks;
+  if (capabilities == null ||
+      !capabilities.agentAvailable ||
+      capabilities.agentProtocolVersion <
+          HostedChatRunCapabilities.supportedProtocolVersion ||
+      tasks == null ||
+      requiredProfiles.isEmpty) {
+    return null;
+  }
+
+  bool supportsAll(String candidate) => requiredProfiles.every(
+    (profileId) => tasks.profileForModel(profileId, candidate) != null,
+  );
+
+  final trimmed = configuredModel.trim();
+  if (trimmed.isNotEmpty && supportsAll(trimmed)) {
+    return trimmed;
+  }
+
+  final firstProfileId = requiredProfiles.first;
+  final profileCandidates = tasks.profiles
+      .where((profile) => profile.id == firstProfileId && profile.available)
+      .expand((profile) => profile.models);
+  for (final candidate in [...preferredModels, ...profileCandidates]) {
+    final normalized = candidate.trim();
+    if (normalized.isNotEmpty && supportsAll(normalized)) {
+      return normalized;
+    }
+  }
+  return null;
+}
+
+String? resolveHostedSummaryTaskModel(
+  HostedAiCapabilities? capabilities,
+  String configuredModel,
+) => resolveHostedTaskModel(
+  capabilities,
+  configuredModel: configuredModel,
+  requiredProfiles: hostedSummaryTaskProfiles,
+  preferredModels: capabilities?.summaryModels ?? const [],
+);
+
+String? resolveHostedChatTaskModel(
+  HostedAiCapabilities? capabilities,
+  String configuredModel,
+) => resolveHostedTaskModel(
+  capabilities,
+  configuredModel: configuredModel,
+  requiredProfiles: const {'retrieval.rewrite'},
+  preferredModels: capabilities?.chatModels ?? const [],
+);
+
+/// Resolves [configuredModel] to a supported protocol-v4 chat-run model,
+/// falling back to the server-advertised chat models if needed.
+String? resolveHostedChatRunModel(
+  HostedAiCapabilities? capabilities,
+  String configuredModel,
+) {
+  final trimmed = configuredModel.trim();
+  if (trimmed.isNotEmpty &&
+      hostedChatRunsForModel(capabilities, trimmed) != null) {
+    return trimmed;
+  }
+  final chatRuns = capabilities?.agentChatRuns;
+  if (capabilities == null || chatRuns == null) return null;
+  for (final candidate in [...capabilities.chatModels, ...chatRuns.models]) {
+    final normalized = candidate.trim();
+    if (normalized.isNotEmpty &&
+        hostedChatRunsForModel(capabilities, normalized) != null) {
+      return normalized;
+    }
+  }
+  return null;
+}
+
+/// Resolves [configuredModel] against server-advertised vision models when
+/// available, preserving [configuredModel] before capabilities load.
+String? resolveHostedVisionModel(
+  HostedAiCapabilities? capabilities,
+  String configuredModel,
+) {
+  final trimmed = configuredModel.trim();
+  final serverModels = capabilities?.visionModels ?? const <String>[];
+  if (serverModels.isNotEmpty) {
+    final normalized = trimmed.toLowerCase();
+    for (final candidate in serverModels) {
+      if (candidate.trim().toLowerCase() == normalized) {
+        return candidate.trim();
+      }
+    }
+    return serverModels.first.trim();
+  }
+  return trimmed.isEmpty ? null : trimmed;
+}
+
 /// Fail-closed protocol-v4 contract for server-owned durable Pi task profiles.
 class HostedTaskCapabilities {
   static const int supportedVersion = 1;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../utils/app_log.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -110,7 +111,8 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
             : AppUpdatePhase.upToDate,
         check: check,
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('update.check', error, stackTrace);
       if (!_disposed) {
         state = const AppUpdateState(
           phase: AppUpdatePhase.failed,
@@ -210,7 +212,8 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
           clearError: true,
         );
       }
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('update.download', error, stackTrace);
       if (!_disposed) {
         state = state.copyWith(
           phase: AppUpdatePhase.failed,
@@ -224,7 +227,8 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     if (state.phase != AppUpdatePhase.awaitingInstallPermission) return;
     try {
       await _platform.openInstallPermissionSettings();
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('update.download', error, stackTrace);
       if (!_disposed) {
         state = state.copyWith(
           phase: AppUpdatePhase.failed,
@@ -253,7 +257,8 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
       if (await _platform.canRequestPackageInstalls()) {
         await _install(filePath);
       }
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('update.download', error, stackTrace);
       if (!_disposed) {
         state = state.copyWith(
           phase: AppUpdatePhase.failed,
@@ -267,7 +272,8 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     state = state.copyWith(phase: AppUpdatePhase.installing, clearError: true);
     try {
       await _platform.installUpdate(filePath);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLog.warn('update.install', error, stackTrace);
       if (!_disposed) {
         state = state.copyWith(
           phase: AppUpdatePhase.failed,
@@ -295,7 +301,9 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     if (id != null) {
       try {
         await _platform.cancelDownload(id);
-      } catch (_) {}
+      } catch (error, stackTrace) {
+        AppLog.warn('update.cancelDownload', error, stackTrace);
+      }
     }
   }
 

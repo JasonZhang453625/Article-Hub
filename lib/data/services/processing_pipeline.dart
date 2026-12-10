@@ -1,4 +1,5 @@
-import 'dart:convert';
+import 'dart:convert';
+import '../../shared/utils/app_log.dart';
 import 'dart:developer' as developer;
 import 'dart:io';
 import 'package:uuid/uuid.dart';
@@ -1057,6 +1058,7 @@ class ProcessingPipeline {
     };
     final msg = '$stage: $detail';
     developer.log('pipeline failed: $msg', name: 'memora.pipeline');
+    AppLog.error('pipeline', 'article ${article.id} failed at $msg');
     // Drop any cached content for this article — we won't get to use it.
     _fetchedPageCache.remove(article.id);
     _contentCache.remove(article.id);

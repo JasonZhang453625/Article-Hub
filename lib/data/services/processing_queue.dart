@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/utils/app_log.dart';
 
 import '../models/passage.dart';
 
@@ -101,7 +102,8 @@ class ProcessingQueue {
         _runningIds.add(next.id);
         try {
           await _process(next);
-        } catch (error) {
+        } catch (error, stackTrace) {
+          AppLog.error('queue', 'article ${next.id} crashed the queue: $error', stackTrace);
           // The pipeline normally persists its own failures. This fallback
           // prevents an unexpected exception from leaving a pending record in
           // an infinite restart loop.

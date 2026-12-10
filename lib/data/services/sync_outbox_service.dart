@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/utils/app_log.dart';
 
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -379,7 +380,8 @@ class SyncOutboxService {
             await box.put(updated.id, updated.toJson());
           }
           claimed.add(updated);
-        } catch (_) {
+        } catch (error, stackTrace) {
+          AppLog.warn('sync.outbox.claim', error, stackTrace);
           // A malformed entry is left untouched and cannot enter the wire.
         }
       }
@@ -506,7 +508,8 @@ class SyncOutboxService {
           }
         }
         records[record.id] = record;
-      } catch (_) {
+      } catch (error, stackTrace) {
+        AppLog.warn('sync.outbox.load', error, stackTrace);
         // Ignore malformed historical entries; they must not block sync.
       }
     }

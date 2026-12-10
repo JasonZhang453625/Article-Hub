@@ -4,6 +4,7 @@ import '../../data/models/folder.dart';
 import '../../data/services/backup_service.dart';
 import '../../data/services/chat_attachment_pipeline.dart';
 import '../../data/services/content_extractor.dart';
+import '../../data/services/hosted_ai_capabilities.dart';
 import '../../data/services/image_understanding_service.dart';
 import '../../data/services/metadata_service.dart';
 import '../../data/services/processing_queue.dart';
@@ -23,8 +24,12 @@ final imageUnderstandingServiceProvider = Provider<ImageUnderstandingGateway?>((
   final settings = ref.watch(settingsProvider).valueOrNull;
   if (settings == null) return null;
   if (ref.watch(hostedAiEnabledProvider)) {
-    final model = settings.hostedVisionModel.trim();
-    if (model.isEmpty) return null;
+    final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
+    final model = resolveHostedVisionModel(
+      capabilities,
+      settings.hostedVisionModel,
+    );
+    if (model == null) return null;
     final service = ImageUnderstandingService(
       getSession: () => ref.read(currentSessionProvider),
       refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
