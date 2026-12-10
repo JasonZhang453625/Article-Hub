@@ -9,6 +9,7 @@ import '../../shared/providers/app_update_provider.dart';
 import '../../shared/providers/locale_provider.dart';
 import '../../shared/utils/app_log.dart';
 import '../../shared/utils/snackbar_helpers.dart';
+import '../../shared/widgets/glass_surface.dart';
 import 'diagnostics_strings.dart';
 
 /// Shows the persisted app log and lets the user copy it or send it to the
@@ -121,6 +122,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
+    final theme = Theme.of(context);
     final log = _log;
     final hasLog = log != null && log.isNotEmpty;
 
@@ -128,15 +130,27 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       appBar: AppBar(
         title: Text(s.diagnosticsTitle),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: s.diagnosticsRefresh,
-            onPressed: _load,
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: GlassButton(
+              iconOnly: true,
+              dimension: 38,
+              material: GlassMaterial.clear,
+              tooltip: s.diagnosticsRefresh,
+              onPressed: _load,
+              child: const Icon(Icons.refresh_rounded, size: 19),
+            ),
           ),
-          IconButton(
-            icon: const Icon(Icons.copy_rounded),
-            tooltip: s.diagnosticsCopy,
-            onPressed: hasLog ? _copy : null,
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: GlassButton(
+              iconOnly: true,
+              dimension: 38,
+              material: GlassMaterial.clear,
+              tooltip: s.diagnosticsCopy,
+              onPressed: hasLog ? _copy : null,
+              child: const Icon(Icons.copy_rounded, size: 19),
+            ),
           ),
         ],
       ),
@@ -144,32 +158,59 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : !hasLog
           ? Center(child: Text(s.diagnosticsEmpty))
-          : Scrollbar(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: SelectableText(
-                  log,
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                    height: 1.35,
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: GlassCard(
+                borderRadius: 22,
+                padding: const EdgeInsets.all(14),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: double.infinity,
+                  child: Scrollbar(
+                    child: SingleChildScrollView(
+                      child: SelectableText(
+                        log,
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton.icon(
-            onPressed: hasLog && !_sending ? _send : null,
-            icon: _sending
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.send_rounded, size: 18),
-            label: Text(_sending ? s.diagnosticsSending : s.diagnosticsSend),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          child: SizedBox(
+            width: double.infinity,
+            child: GlassButton(
+              dimension: 48,
+              material: GlassMaterial.tinted,
+              tintColor: theme.colorScheme.primary,
+              foregroundColor: Colors.white,
+              onPressed: hasLog && !_sending ? _send : null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_sending)
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  else
+                    const Icon(Icons.send_rounded, size: 18),
+                  const SizedBox(width: 8),
+                  Text(_sending ? s.diagnosticsSending : s.diagnosticsSend),
+                ],
+              ),
+            ),
           ),
         ),
       ),

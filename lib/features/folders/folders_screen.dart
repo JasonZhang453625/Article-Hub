@@ -203,26 +203,31 @@ class _FoldersScreenState extends ConsumerState<FoldersScreen> {
 
           final rootFolders = folders.where((f) => f.parentId == null).toList();
 
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             itemCount: rootFolders.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
               final folder = rootFolders[index];
               final children = folders.where((f) => f.parentId == folder.id).toList();
 
-              return _FolderTile(
-                folder: folder,
-                children: children,
-                s: s,
-                onTap: (folderId) {
-                  ref.read(selectedFolderIdProvider.notifier).state = folderId;
-                  Navigator.pop(context);
-                },
-                onRename: () => _showRenameDialog(folder),
-                onDelete: () => _confirmDelete(folder),
-                onAddSubfolder: () => _showAddDialog(parentId: folder.id),
-                onRenameChild: (child) => _showRenameDialog(child),
-                onDeleteChild: (child) => _confirmDelete(child),
+              return GlassCard(
+                borderRadius: 22,
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: _FolderTile(
+                  folder: folder,
+                  children: children,
+                  s: s,
+                  onTap: (folderId) {
+                    ref.read(selectedFolderIdProvider.notifier).state = folderId;
+                    Navigator.pop(context);
+                  },
+                  onRename: () => _showRenameDialog(folder),
+                  onDelete: () => _confirmDelete(folder),
+                  onAddSubfolder: () => _showAddDialog(parentId: folder.id),
+                  onRenameChild: (child) => _showRenameDialog(child),
+                  onDeleteChild: (child) => _confirmDelete(child),
+                ),
               );
             },
           );

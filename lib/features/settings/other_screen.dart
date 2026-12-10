@@ -73,9 +73,7 @@ class OtherScreen extends ConsumerWidget {
                               child: GlassButton(
                                 dimension: 44,
                                 material: GlassMaterial.tinted,
-                                tintColor: isDark
-                                    ? const Color(0xFF00AEEF)
-                                    : const Color(0xFF10273F),
+                                tintColor: theme.colorScheme.primary,
                                 foregroundColor: Colors.white,
                                 onPressed: () => ref
                                     .read(backupServiceProvider)

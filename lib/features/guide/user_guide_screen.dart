@@ -6,6 +6,7 @@ import '../../config/routes.dart';
 import '../../shared/providers/locale_provider.dart';
 import '../../shared/providers/user_guide_provider.dart';
 import '../../shared/utils/snackbar_helpers.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 String userGuideLabel(bool zh) => zh ? '使用指南' : 'User guide';
 String userGuideTitle(bool zh) => zh
@@ -65,35 +66,32 @@ class UserGuideCard extends ConsumerWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Card(
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: theme.colorScheme.primary.withValues(alpha: 0.18),
+      child: GlassCard(
+        borderRadius: 22,
+        child: Material(
+          color: Colors.transparent,
+          child: ListTile(
+            key: const ValueKey('user-guide-card'),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+            leading: Icon(
+              Icons.menu_book_outlined,
+              color: theme.colorScheme.primary,
+            ),
+            title: Text(
+              userGuideTitle(zh),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              zh
+                  ? '内置记忆 · 收藏、整理与提问'
+                  : 'Built-in memory · Collect, organize, and ask',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push(AppRoutes.userGuide),
           ),
-        ),
-        child: ListTile(
-          key: const ValueKey('user-guide-card'),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          leading: Icon(
-            Icons.menu_book_outlined,
-            color: theme.colorScheme.primary,
-          ),
-          title: Text(
-            userGuideTitle(zh),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            zh
-                ? '内置记忆 · 收藏、整理与提问'
-                : 'Built-in memory · Collect, organize, and ask',
-          ),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => context.push(AppRoutes.userGuide),
         ),
       ),
     );
@@ -113,56 +111,70 @@ class UserGuideScreen extends ConsumerWidget {
         title: Text(userGuideLabel(s.isChinese)),
         actions: [
           if (visible)
-            IconButton(
-              tooltip: s.delete,
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: () async {
-                final confirmed = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text(s.isChinese ? '移除使用指南？' : 'Remove user guide?'),
-                    content: Text(
-                      s.isChinese
-                          ? '以后仍可在设置中阅读。'
-                          : 'You can still read it in Settings.',
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: GlassButton(
+                iconOnly: true,
+                dimension: 38,
+                material: GlassMaterial.clear,
+                tooltip: s.delete,
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text(
+                        s.isChinese ? '移除使用指南？' : 'Remove user guide?',
+                      ),
+                      content: Text(
+                        s.isChinese
+                            ? '以后仍可在设置中阅读。'
+                            : 'You can still read it in Settings.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: Text(s.cancel),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text(s.delete),
+                        ),
+                      ],
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: Text(s.cancel),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(s.delete),
-                      ),
-                    ],
-                  ),
-                );
-                if (confirmed != true || !context.mounted) return;
-                try {
-                  await ref.read(dismissUserGuideProvider)();
-                  ref.invalidate(userGuideVisibilityProvider);
-                  if (context.mounted) context.pop();
-                } catch (error) {
-                  if (context.mounted) {
-                    showAppSnackBar(
-                      context,
-                      message: '${s.saveFailed}: $error',
-                    );
+                  );
+                  if (confirmed != true || !context.mounted) return;
+                  try {
+                    await ref.read(dismissUserGuideProvider)();
+                    ref.invalidate(userGuideVisibilityProvider);
+                    if (context.mounted) context.pop();
+                  } catch (error) {
+                    if (context.mounted) {
+                      showAppSnackBar(
+                        context,
+                        message: '${s.saveFailed}: $error',
+                      );
+                    }
                   }
-                }
-              },
+                },
+                child: const Icon(Icons.delete_outline_rounded, size: 19),
+              ),
             ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Markdown(
-            padding: const EdgeInsets.all(20),
-            selectable: true,
-            data:
-                '# ${userGuideTitle(s.isChinese)}\n\n${s.isChinese ? _zhBody : _enBody}',
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: GlassCard(
+              borderRadius: 24,
+              padding: const EdgeInsets.all(20),
+              child: MarkdownBody(
+                selectable: true,
+                data:
+                    '# ${userGuideTitle(s.isChinese)}\n\n${s.isChinese ? _zhBody : _enBody}',
+              ),
+            ),
           ),
         ),
       ),

@@ -304,7 +304,7 @@ class _ArticleListView extends ConsumerWidget {
       child: ListView.builder(
         controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.only(top: 8, bottom: 104 + bottomInset),
+        padding: EdgeInsets.only(top: 2, bottom: 104 + bottomInset),
         itemCount: articles.length + (showGuide ? 1 : 0),
         itemBuilder: (context, index) {
           if (showGuide && index == 0) return const UserGuideCard();

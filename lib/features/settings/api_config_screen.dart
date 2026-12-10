@@ -11,6 +11,8 @@ import '../../shared/providers/locale_provider.dart';
 import '../../shared/providers/settings_providers.dart';
 import '../../shared/widgets/animated_dropdown.dart';
 import '../../shared/widgets/delayed_reveal.dart';
+import '../../shared/widgets/glass_controls.dart';
+import '../../shared/widgets/glass_surface.dart';
 import 'settings_widgets.dart';
 
 class ApiConfigScreen extends ConsumerStatefulWidget {
@@ -221,15 +223,13 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: outlineColor.withValues(alpha: 0.3),
-                  ),
+              GlassCard(
+                borderRadius: 24,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
                 ),
-                child: SwitchListTile.adaptive(
+                child: GlassSwitchTile(
                   key: const ValueKey('hosted-ai-switch'),
                   value: hostedEnabled,
                   onChanged: !isLoggedIn || _modeSaving ? null : _toggleHosted,
@@ -504,14 +504,9 @@ class _ApiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
+    return GlassCard(
+      borderRadius: 24,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: outlineColor.withValues(alpha: 0.3)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -531,23 +526,36 @@ class _ApiCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            TextField(
-              controller: fields[i].controller,
-              obscureText: fields[i].obscured,
-              onChanged: fields[i].onChanged,
-              onEditingComplete: onEditingComplete,
-              onTapOutside: (_) => onEditingComplete(),
-              decoration: InputDecoration(
-                hintText: fields[i].hint,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
+            GlassSurface(
+              material: GlassMaterial.clear,
+              optics: GlassOptics.input(dark: isDark),
+              tintColor: isDark ? const Color(0xFF1F2730) : Colors.white,
+              borderRadius: 16,
+              restHeight: 48,
+              canvasOverflow: const EdgeInsets.fromLTRB(10, 6, 10, 14),
+              child: TextField(
+                controller: fields[i].controller,
+                obscureText: fields[i].obscured,
+                onChanged: fields[i].onChanged,
+                onEditingComplete: onEditingComplete,
+                onTapOutside: (_) => onEditingComplete(),
+                decoration: InputDecoration(
+                  hintText: fields[i].hint,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  filled: false,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
+                style: theme.textTheme.bodyMedium,
               ),
-              style: theme.textTheme.bodyMedium,
             ),
             if (i < fields.length - 1) const SizedBox(height: 14),
           ],
@@ -583,14 +591,9 @@ class _HostedModelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
+    return GlassCard(
+      borderRadius: 24,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: outlineColor.withValues(alpha: 0.3)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

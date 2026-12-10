@@ -7,6 +7,7 @@ import '../../shared/providers/filter_providers.dart';
 import '../../shared/providers/folder_providers.dart';
 import '../../shared/providers/settings_providers.dart';
 import '../../shared/providers/sync_providers.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 class SyncConflictsScreen extends ConsumerWidget {
   const SyncConflictsScreen({super.key});
@@ -80,48 +81,53 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
         ? '整条记录'
         : conflict.conflictPaths.join('、');
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              '${conflict.collection} · ${conflict.itemId}',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 4),
-            Text('冲突字段：$paths', style: theme.textTheme.bodySmall),
-            Text(
-              '云端版本 ${conflict.remoteEntityRevision}，本地基于 ${conflict.baseEntityRevision}',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _working
-                        ? null
-                        : () => _resolve(keepLocal: true),
-                    child: const Text('保留本地'),
-                  ),
+    return GlassCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            '${conflict.collection} · ${conflict.itemId}',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          Text('冲突字段：$paths', style: theme.textTheme.bodySmall),
+          Text(
+            '云端版本 ${conflict.remoteEntityRevision}，本地基于 ${conflict.baseEntityRevision}',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: GlassButton(
+                  material: GlassMaterial.clear,
+                  pull: false,
+                  onPressed: _working
+                      ? null
+                      : () => _resolve(keepLocal: true),
+                  child: const Text('保留本地'),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _working
-                        ? null
-                        : () => _resolve(keepLocal: false),
-                    child: const Text('使用云端'),
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GlassButton(
+                  material: GlassMaterial.tinted,
+                  tintColor: theme.colorScheme.primary,
+                  foregroundColor: Colors.white,
+                  pull: false,
+                  onPressed: _working
+                      ? null
+                      : () => _resolve(keepLocal: false),
+                  child: const Text('使用云端'),
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

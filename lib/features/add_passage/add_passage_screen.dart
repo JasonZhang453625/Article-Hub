@@ -17,6 +17,8 @@ import '../../shared/providers/pipeline_provider.dart';
 import '../../shared/utils/url_helpers.dart';
 import '../../shared/utils/file_content_utils.dart';
 import '../../shared/utils/snackbar_helpers.dart';
+import '../../shared/widgets/animated_dropdown.dart';
+import '../../shared/widgets/glass_surface.dart';
 import '../shell/share_save_sheet.dart';
 import 'widgets/url_input_field.dart';
 import 'widgets/tag_input.dart';
@@ -364,27 +366,56 @@ class _AddArticleScreenState extends ConsumerState<AddArticleScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(s.addArticle),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            tooltip: s.selectImages,
-            onPressed: _saving ? null : _pickImages,
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: GlassButton(
+              iconOnly: true,
+              dimension: 38,
+              material: GlassMaterial.clear,
+              tooltip: s.selectImages,
+              onPressed: _saving ? null : _pickImages,
+              child: const Icon(Icons.add_photo_alternate_outlined, size: 19),
+            ),
           ),
-          IconButton(
-            icon: const Icon(Icons.attach_file_rounded),
-            tooltip: s.importFile,
-            onPressed: _importFile,
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: GlassButton(
+              iconOnly: true,
+              dimension: 38,
+              material: GlassMaterial.clear,
+              tooltip: s.importFile,
+              onPressed: _importFile,
+              child: const Icon(Icons.attach_file_rounded, size: 19),
+            ),
           ),
-          IconButton(
-            icon: const Icon(Icons.playlist_add_rounded),
-            tooltip: s.addMultipleUrls,
-            onPressed: _openBulkImport,
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: GlassButton(
+              iconOnly: true,
+              dimension: 38,
+              material: GlassMaterial.clear,
+              tooltip: s.addMultipleUrls,
+              onPressed: _openBulkImport,
+              child: const Icon(Icons.playlist_add_rounded, size: 19),
+            ),
           ),
-          TextButton(onPressed: _save, child: Text(s.save)),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: GlassButton(
+              dimension: 36,
+              material: GlassMaterial.tinted,
+              tintColor: theme.colorScheme.primary,
+              foregroundColor: Colors.white,
+              onPressed: _saving ? null : _save,
+              child: Text(s.save),
+            ),
+          ),
         ],
       ),
       body: SingleChildScrollView(
@@ -470,12 +501,19 @@ class _AddArticleScreenState extends ConsumerState<AddArticleScreen> {
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _save,
-                  icon: const Icon(Icons.save_rounded),
-                  label: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(s.saveArticle),
+                child: GlassButton(
+                  dimension: 48,
+                  material: GlassMaterial.tinted,
+                  tintColor: theme.colorScheme.primary,
+                  foregroundColor: Colors.white,
+                  onPressed: _saving ? null : _save,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.save_rounded, size: 19),
+                      const SizedBox(width: 8),
+                      Text(s.saveArticle),
+                    ],
                   ),
                 ),
               ),
@@ -504,13 +542,9 @@ class _SelectedImagesPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final theme = Theme.of(context);
-    return Container(
+    return GlassCard(
+      borderRadius: 20,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -698,32 +732,38 @@ class _ModeOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
-    final borderColor = selected
-        ? primary
-        : theme.colorScheme.outline.withValues(alpha: 0.6);
-    final bg = selected
-        ? primary.withValues(alpha: isDark ? 0.18 : 0.08)
-        : theme.colorScheme.surface;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Ink(
-          padding: const EdgeInsets.all(14),
+    return GestureDetector(
+      onTap: onTap,
+      child: GlassCard(
+        borderRadius: 20,
+        material: GlassMaterial.clear,
+        tintColor: selected
+            ? primary.withValues(alpha: isDark ? 0.24 : 0.14)
+            : null,
+        padding: const EdgeInsets.all(14),
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: borderColor, width: selected ? 1.6 : 1),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                icon,
-                size: 22,
-                color: selected ? primary : theme.colorScheme.onSurface,
+              Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 22,
+                    color: selected ? primary : theme.colorScheme.onSurface,
+                  ),
+                  const Spacer(),
+                  if (selected)
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 18,
+                      color: primary,
+                    ),
+                ],
               ),
               const SizedBox(height: 10),
               Text(
@@ -767,21 +807,34 @@ class _FolderDropdown extends ConsumerWidget {
       loading: () => const SizedBox.shrink(),
       error: (_, e) => const SizedBox.shrink(),
       data: (folders) {
-        return DropdownButtonFormField<String?>(
-          initialValue: selectedFolderId,
-          decoration: InputDecoration(
-            labelText: s.folderOptional,
-            prefixIcon: const Icon(Icons.folder_rounded),
-          ),
-          items: [
-            DropdownMenuItem<String?>(value: null, child: Text(s.noFolder)),
-            for (final folder in folders)
-              DropdownMenuItem<String?>(
-                value: folder.id,
-                child: Text(folder.name),
+        final folderNames = <String?, String>{
+          null: s.noFolder,
+          for (final folder in folders) folder.id: folder.name,
+        };
+        final options = <String?>[null, ...folders.map((f) => f.id)];
+        final current = folderNames.containsKey(selectedFolderId)
+            ? selectedFolderId
+            : null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              child: Text(
+                s.folderOptional,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
+            ),
+            AnimatedDropdownButton<String?>(
+              value: current,
+              options: options,
+              labelOf: (id) => folderNames[id] ?? s.noFolder,
+              onChanged: onChanged,
+            ),
           ],
-          onChanged: onChanged,
         );
       },
     );

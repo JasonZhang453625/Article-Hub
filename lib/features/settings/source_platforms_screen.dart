@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/source_platform.dart';
 import '../../shared/providers/settings_providers.dart';
 import '../../shared/widgets/delayed_reveal.dart';
+import '../../shared/widgets/glass_controls.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 class SourcePlatformsScreen extends ConsumerWidget {
   const SourcePlatformsScreen({super.key});
@@ -13,8 +15,6 @@ class SourcePlatformsScreen extends ConsumerWidget {
     final settingsAsync = ref.watch(settingsProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final cardColor = theme.colorScheme.surface;
-    final outlineColor = theme.colorScheme.outline;
 
     return Scaffold(
       appBar: AppBar(
@@ -31,10 +31,19 @@ class SourcePlatformsScreen extends ConsumerWidget {
                 child: Text('Error: $e'),
               ),
               const SizedBox(height: 8),
-              FilledButton.icon(
+              GlassButton(
+                material: GlassMaterial.tinted,
+                tintColor: theme.colorScheme.primary,
+                foregroundColor: Colors.white,
                 onPressed: () => ref.invalidate(settingsProvider),
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Retry'),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.refresh, size: 18),
+                    SizedBox(width: 8),
+                    Text('Retry'),
+                  ],
+                ),
               ),
             ],
           ),
@@ -45,16 +54,9 @@ class SourcePlatformsScreen extends ConsumerWidget {
             beginOffset: const Offset(0, 0.035),
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Container(
-                width: double.infinity,
+              child: GlassCard(
+                borderRadius: 24,
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: outlineColor.withValues(alpha: 0.3),
-                  ),
-                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -161,16 +163,9 @@ class _SourcePlatformSettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = theme.brightness == Brightness.dark;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor.withValues(
-          alpha: isDark ? 0.5 : 0.9,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: theme.colorScheme.outline.withValues(alpha: 0.22),
-        ),
-      ),
+    return GlassCard(
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
           const SizedBox(width: 10),
@@ -214,11 +209,11 @@ class _SourcePlatformSettingRow extends StatelessWidget {
               ],
             ),
           ),
-          Switch(
+          GlassSwitch(
             value: isVisible,
             onChanged: onVisibilityChanged,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 10),
         ],
       ),
     );

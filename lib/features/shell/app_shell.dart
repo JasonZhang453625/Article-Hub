@@ -172,10 +172,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 currentIndex: toRenderedIndex(
                   widget.navigationShell.currentIndex,
                 ),
-                showContentBehindNavigation:
-                    widget.navigationShell.currentIndex == 0 ||
-                    widget.navigationShell.currentIndex == 1 ||
-                    widget.navigationShell.currentIndex == 2,
+                showContentBehindNavigation: true,
                 onDestinationSelected: (i) {
                   _handleMobileDestinationSelected(
                     branchIndex: toBranchIndex(i),

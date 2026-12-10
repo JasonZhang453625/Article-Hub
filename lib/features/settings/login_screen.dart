@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../data/services/auth_service.dart';
 import '../../shared/providers/locale_provider.dart';
 import '../../shared/providers/auth_provider.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -129,162 +130,226 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(title: Text(s.accountLogin)),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    Icons.mail_outline_rounded,
-                    size: 56,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    s.accountLogin,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: GlassCard(
+              borderRadius: 28,
+              padding: const EdgeInsets.all(24),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.mail_outline_rounded,
+                      size: 52,
+                      color: theme.colorScheme.primary,
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _codeSent
-                        ? '${s.codeSentPrefix} $_submittedEmail'
-                        : s.loginDesc,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  if (!_codeSent) ...[
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        labelText: s.emailLabel,
-                        prefixIcon: const Icon(Icons.email_rounded),
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) {
-                          return s.emailRequired;
-                        }
-                        final emailRegex = RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                        );
-                        if (!emailRegex.hasMatch(v.trim())) {
-                          return s.emailInvalid;
-                        }
-                        return null;
-                      },
-                      onFieldSubmitted: (_) => _sendCode(),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _loading ? null : _sendCode,
-                      child: _loading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(s.sendCode),
-                    ),
-                  ],
-                  if (_codeSent) ...[
-                    TextFormField(
-                      controller: _tokenController,
-                      keyboardType: TextInputType.number,
-                      maxLength: _maxOtpDigits,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    const SizedBox(height: 14),
+                    Text(
+                      s.accountLogin,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 24, letterSpacing: 6),
-                      decoration: const InputDecoration(counterText: ''),
-                      onChanged: (v) {
-                        if (v.length == _maxOtpDigits) {
-                          _verifyCode();
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _loading ? null : _verifyCode,
-                      child: _loading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(s.verifyCode),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 8),
-                    if (_countdown > 0)
-                      Text(
-                        s.resendCountdown.replaceAll(
-                          '{}',
-                          _countdown.toString(),
+                    Text(
+                      _codeSent
+                          ? '${s.codeSentPrefix} $_submittedEmail'
+                          : s.loginDesc,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
                         ),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    if (!_codeSent) ...[
+                      GlassSurface(
+                        material: GlassMaterial.clear,
+                        optics: GlassOptics.input(dark: isDark),
+                        borderRadius: 18,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.done,
+                            decoration: InputDecoration(
+                              labelText: s.emailLabel,
+                              prefixIcon: const Icon(Icons.email_rounded),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              errorBorder: InputBorder.none,
+                              focusedErrorBorder: InputBorder.none,
+                              filled: false,
+                            ),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) {
+                                return s.emailRequired;
+                              }
+                              final emailRegex = RegExp(
+                                r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                              );
+                              if (!emailRegex.hasMatch(v.trim())) {
+                                return s.emailInvalid;
+                              }
+                              return null;
+                            },
+                            onFieldSubmitted: (_) => _sendCode(),
                           ),
                         ),
-                      )
-                    else
-                      TextButton(
-                        onPressed: _loading ? null : _resend,
-                        child: Text(s.resendCode),
                       ),
-                    const SizedBox(height: 4),
-                    TextButton(
-                      onPressed: _loading
-                          ? null
-                          : () {
-                              _resendTimer?.cancel();
-                              setState(() {
-                                _codeSent = false;
-                                _error = null;
-                                _countdown = 0;
-                                _tokenController.clear();
-                              });
-                            },
-                      child: Text(s.changeEmail),
-                    ),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _error!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onErrorContainer,
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: GlassButton(
+                          dimension: 48,
+                          material: GlassMaterial.tinted,
+                          tintColor: theme.colorScheme.primary,
+                          foregroundColor: Colors.white,
+                          onPressed: _loading ? null : _sendCode,
+                          child: _loading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(s.sendCode),
                         ),
                       ),
-                    ),
+                    ],
+                    if (_codeSent) ...[
+                      GlassSurface(
+                        material: GlassMaterial.clear,
+                        optics: GlassOptics.input(dark: isDark),
+                        borderRadius: 18,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          child: TextFormField(
+                            controller: _tokenController,
+                            keyboardType: TextInputType.number,
+                            maxLength: _maxOtpDigits,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 24,
+                              letterSpacing: 6,
+                            ),
+                            decoration: const InputDecoration(
+                              counterText: '',
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                            ),
+                            onChanged: (v) {
+                              if (v.length == _maxOtpDigits) {
+                                _verifyCode();
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: GlassButton(
+                          dimension: 48,
+                          material: GlassMaterial.tinted,
+                          tintColor: theme.colorScheme.primary,
+                          foregroundColor: Colors.white,
+                          onPressed: _loading ? null : _verifyCode,
+                          child: _loading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(s.verifyCode),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (_countdown > 0)
+                        Text(
+                          s.resendCountdown.replaceAll(
+                            '{}',
+                            _countdown.toString(),
+                          ),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                        )
+                      else
+                        GlassButton(
+                          dimension: 40,
+                          material: GlassMaterial.clear,
+                          onPressed: _loading ? null : _resend,
+                          child: Text(s.resendCode),
+                        ),
+                      const SizedBox(height: 8),
+                      GlassButton(
+                        dimension: 40,
+                        material: GlassMaterial.clear,
+                        onPressed: _loading
+                            ? null
+                            : () {
+                                _resendTimer?.cancel();
+                                setState(() {
+                                  _codeSent = false;
+                                  _error = null;
+                                  _countdown = 0;
+                                  _tokenController.clear();
+                                });
+                              },
+                        child: Text(s.changeEmail),
+                      ),
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

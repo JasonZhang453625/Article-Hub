@@ -9,6 +9,7 @@ import 'package:memora/data/services/auth_service.dart';
 import 'package:memora/data/services/hosted_ai_capabilities.dart';
 import 'package:memora/features/settings/api_config_screen.dart';
 import 'package:memora/shared/widgets/animated_dropdown.dart';
+import 'package:memora/shared/widgets/glass_controls.dart';
 import 'package:memora/shared/providers/auth_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
@@ -63,7 +64,7 @@ void main() {
         settings: AppSettings(aiProviderMode: 1),
       );
 
-      final tile = tester.widget<SwitchListTile>(
+      final tile = tester.widget<GlassSwitchTile>(
         find.byKey(const ValueKey('hosted-ai-switch')),
       );
       expect(tile.value, isFalse);
@@ -95,7 +96,7 @@ void main() {
     expect(capabilitiesFetches, greaterThanOrEqualTo(1));
     final fetchesBeforeToggle = capabilitiesFetches;
 
-    var tile = tester.widget<SwitchListTile>(
+    var tile = tester.widget<GlassSwitchTile>(
       find.byKey(const ValueKey('hosted-ai-switch')),
     );
     expect(tile.value, isFalse);
@@ -105,7 +106,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(capabilitiesFetches, greaterThan(fetchesBeforeToggle));
-    tile = tester.widget<SwitchListTile>(
+    tile = tester.widget<GlassSwitchTile>(
       find.byKey(const ValueKey('hosted-ai-switch')),
     );
     expect(tile.value, isTrue);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/providers/app_update_provider.dart';
 import '../../shared/providers/locale_provider.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 Future<void> showAppUpdateDialog(BuildContext context) {
   return showDialog<void>(
@@ -68,21 +69,30 @@ class AppUpdateDialog extends ConsumerWidget {
   ) {
     final s = ref.read(stringsProvider);
     final controller = ref.read(appUpdateControllerProvider.notifier);
+    final primary = Theme.of(context).colorScheme.primary;
     switch (state.phase) {
       case AppUpdatePhase.available:
         return [
-          TextButton(
+          GlassButton(
+            dimension: 40,
+            material: GlassMaterial.clear,
             onPressed: () => Navigator.of(context).pop(),
             child: Text(s.later),
           ),
-          FilledButton(
+          GlassButton(
+            dimension: 40,
+            material: GlassMaterial.tinted,
+            tintColor: primary,
+            foregroundColor: Colors.white,
             onPressed: controller.startUpdate,
             child: Text(s.updateNow),
           ),
         ];
       case AppUpdatePhase.downloading:
         return [
-          TextButton(
+          GlassButton(
+            dimension: 40,
+            material: GlassMaterial.clear,
             onPressed: () async {
               await controller.cancelUpdate();
               if (context.mounted) Navigator.of(context).pop();
@@ -92,22 +102,37 @@ class AppUpdateDialog extends ConsumerWidget {
         ];
       case AppUpdatePhase.awaitingInstallPermission:
         return [
-          TextButton(
+          GlassButton(
+            dimension: 40,
+            material: GlassMaterial.clear,
             onPressed: () => Navigator.of(context).pop(),
             child: Text(s.later),
           ),
-          FilledButton(
+          GlassButton(
+            dimension: 40,
+            material: GlassMaterial.tinted,
+            tintColor: primary,
+            foregroundColor: Colors.white,
             onPressed: controller.requestInstallPermission,
             child: Text(s.allowInstall),
           ),
         ];
       case AppUpdatePhase.failed:
         return [
-          TextButton(
+          GlassButton(
+            dimension: 40,
+            material: GlassMaterial.clear,
             onPressed: () => Navigator.of(context).pop(),
             child: Text(s.later),
           ),
-          FilledButton(onPressed: controller.startUpdate, child: Text(s.retry)),
+          GlassButton(
+            dimension: 40,
+            material: GlassMaterial.tinted,
+            tintColor: primary,
+            foregroundColor: Colors.white,
+            onPressed: controller.startUpdate,
+            child: Text(s.retry),
+          ),
         ];
       case AppUpdatePhase.verifying:
       case AppUpdatePhase.installing:

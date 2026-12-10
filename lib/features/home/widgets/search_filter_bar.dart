@@ -93,15 +93,16 @@ class _SearchFilterBarState extends ConsumerState<SearchFilterBar> {
           ),
         ),
         SizedBox(
-          // Reserve extra bottom clearance inside the horizontal scroll view so
-          // the selected Liquid Glass chip's drop shadow is never clipped.
+          // Reserve compact bottom clearance inside the horizontal scroll view
+          // so the selected Liquid Glass chip's drop shadow stays unclipped
+          // without adding excessive blank space.
           height: math.max(
-            66.0,
-            48 + MediaQuery.textScalerOf(context).scale(13) * 1.2,
+            56.0,
+            38 + MediaQuery.textScalerOf(context).scale(13) * 1.2,
           ),
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
             children: [
               _SourceChip(
                 label: s.filterAll,

@@ -12,6 +12,8 @@ import '../../shared/providers/sync_providers.dart';
 import '../../shared/utils/snackbar_helpers.dart';
 import '../../shared/widgets/delayed_reveal.dart';
 import '../../shared/widgets/agent_client_tool_host.dart';
+import '../../shared/widgets/glass_controls.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
@@ -78,10 +80,20 @@ class AccountScreen extends ConsumerWidget {
                     ),
                     if (!isLoggedIn && authAvailable) ...[
                       const SizedBox(height: 16),
-                      FilledButton.icon(
+                      GlassButton(
+                        dimension: 44,
+                        material: GlassMaterial.tinted,
+                        tintColor: theme.colorScheme.primary,
+                        foregroundColor: Colors.white,
                         onPressed: () => context.push(AppRoutes.settingsLogin),
-                        icon: const Icon(Icons.login_rounded, size: 18),
-                        label: Text(s.accountLogin),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.login_rounded, size: 18),
+                            const SizedBox(width: 8),
+                            Text(s.accountLogin),
+                          ],
+                        ),
                       ),
                     ],
                   ],
@@ -92,17 +104,11 @@ class AccountScreen extends ConsumerWidget {
 
               // ── Medals ──
               Center(
-                child: Container(
+                child: GlassCard(
+                  borderRadius: 24,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
                     vertical: 16,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cardColor,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: outlineColor.withValues(alpha: 0.3),
-                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -209,63 +215,60 @@ class AccountScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: cardColor,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: outlineColor.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      if (isLoggedIn) ...[
-                        _SecurityTile(
-                          icon: Icons.logout_rounded,
-                          title: s.logout,
-                          theme: theme,
-                          isDark: isDark,
-                          onTap: () async {
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: Text(s.logoutConfirmTitle),
-                                content: Text(s.logoutConfirm),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.of(ctx).pop(false),
-                                    child: Text(s.cancel),
-                                  ),
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.of(ctx).pop(true),
-                                    child: Text(s.logout),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (confirm == true) {
-                              await ref
-                                  .read(agentClientToolLifecycleProvider)
-                                  .beforeSignOut();
-                              await ref
-                                  .read(authControllerProvider.notifier)
-                                  .signOut();
-                            }
-                          },
-                        ),
-                      ] else ...[
-                        _SecurityTile(
-                          icon: Icons.login_rounded,
-                          title: s.accountLogin,
-                          theme: theme,
-                          isDark: isDark,
-                          onTap: () => context.push(AppRoutes.settingsLogin),
-                        ),
+                GlassCard(
+                  borderRadius: 24,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      children: [
+                        if (isLoggedIn) ...[
+                          _SecurityTile(
+                            icon: Icons.logout_rounded,
+                            title: s.logout,
+                            theme: theme,
+                            isDark: isDark,
+                            onTap: () async {
+                              final confirm = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: Text(s.logoutConfirmTitle),
+                                  content: Text(s.logoutConfirm),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(ctx).pop(false),
+                                      child: Text(s.cancel),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(ctx).pop(true),
+                                      child: Text(s.logout),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirm == true) {
+                                await ref
+                                    .read(agentClientToolLifecycleProvider)
+                                    .beforeSignOut();
+                                await ref
+                                    .read(authControllerProvider.notifier)
+                                    .signOut();
+                              }
+                            },
+                          ),
+                        ] else ...[
+                          _SecurityTile(
+                            icon: Icons.login_rounded,
+                            title: s.accountLogin,
+                            theme: theme,
+                            isDark: isDark,
+                            onTap: () =>
+                                context.push(AppRoutes.settingsLogin),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -334,160 +337,172 @@ class _SyncStatusCardState extends ConsumerState<_SyncStatusCard> {
     );
     final conflictCount = conflicts.valueOrNull ?? 0;
 
-    return Container(
-      width: double.infinity,
+    return GlassCard(
+      borderRadius: 24,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: widget.cardColor,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: widget.outlineColor.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: widget.theme.colorScheme.primary.withValues(
-                    alpha: 0.12,
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: widget.theme.colorScheme.primary.withValues(
+                      alpha: 0.12,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.sync_rounded,
-                  size: 20,
-                  color: widget.theme.colorScheme.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.localize('同步状态', 'Sync status'),
-                      style: widget.theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      pendingText,
-                      style: widget.theme.textTheme.bodySmall?.copyWith(
-                        color: widget.isDark
-                            ? Colors.white54
-                            : const Color(0xFF6C8594),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.localize('自动同步', 'Auto sync'),
-                      style: widget.theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.localize(
-                        cloudSyncEnabled ? '已开启，后台自动同步' : '已关闭，仅手动同步',
-                        cloudSyncEnabled
-                            ? 'On — syncs in the background'
-                            : 'Off — manual sync only',
-                      ),
-                      style: widget.theme.textTheme.bodySmall?.copyWith(
-                        color: widget.isDark
-                            ? Colors.white54
-                            : const Color(0xFF6C8594),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: cloudSyncEnabled,
-                onChanged: (value) => ref
-                    .read(settingsProvider.notifier)
-                    .setCloudSyncEnabled(value),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _SyncMetaRow(
-            icon: Icons.schedule_rounded,
-            label: widget.localize('上次同步', 'Last sync'),
-            value: lastSyncText,
-            theme: widget.theme,
-            isDark: widget.isDark,
-          ),
-          if (conflictCount > 0) ...[
-            const SizedBox(height: 12),
-            InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => context.push(AppRoutes.settingsSyncConflicts),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: widget.theme.colorScheme.errorContainer.withValues(
-                    alpha: widget.isDark ? 0.35 : 0.7,
+                  child: Icon(
+                    Icons.sync_rounded,
+                    size: 20,
+                    color: widget.theme.colorScheme.primary,
                   ),
-                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      color: widget.theme.colorScheme.error,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        widget.localize(
-                          '$conflictCount 项同步冲突待处理',
-                          '$conflictCount sync conflicts need review',
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.localize('同步状态', 'Sync status'),
+                        style: widget.theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        pendingText,
+                        style: widget.theme.textTheme.bodySmall?.copyWith(
+                          color: widget.isDark
+                              ? Colors.white54
+                              : const Color(0xFF6C8594),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.localize('自动同步', 'Auto sync'),
+                        style: widget.theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.localize(
+                          cloudSyncEnabled ? '已开启，后台自动同步' : '已关闭，仅手动同步',
+                          cloudSyncEnabled
+                              ? 'On — syncs in the background'
+                              : 'Off — manual sync only',
+                        ),
+                        style: widget.theme.textTheme.bodySmall?.copyWith(
+                          color: widget.isDark
+                              ? Colors.white54
+                              : const Color(0xFF6C8594),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                GlassSwitch(
+                  value: cloudSyncEnabled,
+                  onChanged: (value) => ref
+                      .read(settingsProvider.notifier)
+                      .setCloudSyncEnabled(value),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _SyncMetaRow(
+              icon: Icons.schedule_rounded,
+              label: widget.localize('上次同步', 'Last sync'),
+              value: lastSyncText,
+              theme: widget.theme,
+              isDark: widget.isDark,
+            ),
+            if (conflictCount > 0) ...[
+              const SizedBox(height: 12),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => context.push(AppRoutes.settingsSyncConflicts),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: widget.theme.colorScheme.errorContainer.withValues(
+                      alpha: widget.isDark ? 0.35 : 0.7,
                     ),
-                    const Icon(Icons.chevron_right_rounded),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: widget.theme.colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          widget.localize(
+                            '$conflictCount 项同步冲突待处理',
+                            '$conflictCount sync conflicts need review',
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: GlassButton(
+                dimension: 46,
+                material: GlassMaterial.tinted,
+                tintColor: widget.theme.colorScheme.primary,
+                foregroundColor: Colors.white,
+                onPressed: _syncing ? null : _runSync,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_syncing)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    else
+                      const Icon(Icons.cloud_sync_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      _syncing
+                          ? widget.localize('同步中', 'Syncing')
+                          : widget.localize('立即同步', 'Sync now'),
+                    ),
                   ],
                 ),
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _syncing ? null : _runSync,
-              icon: _syncing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.cloud_sync_rounded, size: 18),
-              label: Text(
-                _syncing
-                    ? widget.localize('同步中', 'Syncing')
-                    : widget.localize('立即同步', 'Sync now'),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -602,13 +617,9 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GlassCard(
+      borderRadius: 24,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: outlineColor.withValues(alpha: 0.3)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

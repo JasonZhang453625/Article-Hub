@@ -2049,6 +2049,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final drawerEnabled = chatState != null;
     final brightness = Theme.of(context).brightness;
     final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final composerRestingBottom = bottomInset > 0 ? bottomInset + 4.0 : 8.0;
 
     return Focus(
       focusNode: _toolsParkingFocusNode,
@@ -2090,136 +2092,108 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     messages.length,
                     _loading,
                   ),
-                  child: Column(
-                children: [
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: chatAsync.isLoading
-                              ? const Center(child: CircularProgressIndicator())
-                              : chatAsync.hasError
-                              ? Center(child: Text(s.failedToLoad))
-                              : messages.isEmpty
-                              ? ChatEmptyState(hasKnowledge: hasKnowledge, s: s)
-                              : TweenAnimationBuilder<double>(
-                                  key: ValueKey(
-                                    'chat-conversation-transition-${chatState!.activeThreadId}',
-                                  ),
-                                  tween: Tween(
-                                    begin:
-                                        chatState.activeThreadId ==
-                                            _historyTransitionThreadId
-                                        ? 0
-                                        : 1,
-                                    end: 1,
-                                  ),
-                                  duration: const Duration(milliseconds: 320),
-                                  curve: Curves.easeOutCubic,
-                                  builder: (context, value, child) => Opacity(
-                                    key: ValueKey(
-                                      'chat-conversation-opacity-${chatState.activeThreadId}',
-                                    ),
-                                    opacity: value,
-                                    child: Transform.translate(
-                                      offset: Offset(0, 12 * (1 - value)),
-                                      child: child,
-                                    ),
-                                  ),
-                                  child:
-                                      NotificationListener<ScrollNotification>(
-                                        onNotification: (notification) {
-                                          if (notification.metrics.axis ==
-                                              Axis.vertical) {
-                                            _onListScroll();
-                                          }
-                                          return false;
-                                        },
-                                        child: ListView.builder(
-                                          key: const ValueKey(
-                                            'chat-message-list',
-                                          ),
-                                    controller: _scrollController,
-                                    // Keep a bounded amount of already-built
-                                    // rich message UI around the viewport. This
-                                    // avoids reparsing long Markdown answers
-                                    // during quick scrolling.
-                                    cacheExtent: 800,
-                                    // The list still extends behind the top
-                                    // fade, but at its minimum scroll extent the
-                                    // first bubble stops 12px below the visible
-                                    // bottom of the two floating top buttons:
-                                    // 8 top + 48 Material surface + 12 gap.
-                                    padding: EdgeInsets.fromLTRB(
-                                      16,
-                                      topInset + 68,
-                                      16,
-                                      12,
-                                    ),
-                                    itemCount: messages.length,
-                                    itemBuilder: (context, index) {
-                                      final message = messages[index];
-                                      return ChatBubble(
-                                        key: ValueKey(
-                                          'chat-message-reveal-${message.id}',
-                                        ),
-                                        message: message,
-                                        articlesById: articlesById,
-                                        onFeedback: (feedback) => _onFeedback(
-                                          message.id,
-                                          message.logId,
-                                          feedback,
-                                        ),
-                                        onCitationClick: (articleId) =>
-                                            _onCitationClick(
-                                              message.logId,
-                                              articleId,
-                                            ),
-                                        onSuggestionTap: _send,
-                                        onRetry: _retry,
-                                        onSave: _saveAnswerToMemory,
-                                        onBrowseKnowledge: () {
-                                          context.go(AppRoutes.knowledge);
-                                        },
-                                      );
-                                    },
-                                        ),
-                                      ),
-                                ),
-                        ),
-                        // Jump-to-bottom button: centered above the input bar,
-                        // shown only while the viewport is not at the bottom.
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 12,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: AnimatedOpacity(
-                              opacity: _showJumpToBottom ? 1 : 0,
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOut,
-                              child: IgnorePointer(
-                                ignoring: !_showJumpToBottom,
-                                child: _ChatTopButton(
-                                  surfaceKey: const ValueKey(
-                                    'chat-jump-surface',
-                                  ),
-                                  buttonKey: const ValueKey('chat-jump-button'),
-                                  icon: Icons.arrow_downward_rounded,
-                                  tooltip: s.chatJumpToBottom,
-                                  onPressed: _showJumpToBottom
-                                      ? _jumpToBottom
-                                      : null,
-                                ),
+                  child: chatAsync.isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : chatAsync.hasError
+                      ? Center(child: Text(s.failedToLoad))
+                      : messages.isEmpty
+                      ? Padding(
+                          padding: EdgeInsets.only(
+                            bottom: composerRestingBottom + 56,
+                          ),
+                          child: ChatEmptyState(
+                            hasKnowledge: hasKnowledge,
+                            s: s,
+                          ),
+                        )
+                      : TweenAnimationBuilder<double>(
+                          key: ValueKey(
+                            'chat-conversation-transition-${chatState!.activeThreadId}',
+                          ),
+                          tween: Tween(
+                            begin:
+                                chatState.activeThreadId ==
+                                    _historyTransitionThreadId
+                                ? 0
+                                : 1,
+                            end: 1,
+                          ),
+                          duration: const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, value, child) => Opacity(
+                            key: ValueKey(
+                              'chat-conversation-opacity-${chatState.activeThreadId}',
+                            ),
+                            opacity: value,
+                            child: Transform.translate(
+                              offset: Offset(0, 12 * (1 - value)),
+                              child: child,
+                            ),
+                          ),
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: (notification) {
+                              if (notification.metrics.axis == Axis.vertical) {
+                                _onListScroll();
+                              }
+                              return false;
+                            },
+                            child: ListView.builder(
+                              key: const ValueKey('chat-message-list'),
+                              controller: _scrollController,
+                              // Keep a bounded amount of already-built
+                              // rich message UI around the viewport. This
+                              // avoids reparsing long Markdown answers
+                              // during quick scrolling.
+                              cacheExtent: 800,
+                              // Reserve top clearance below the floating header
+                              // buttons and bottom clearance above the floating
+                              // composer + dock.
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                topInset + 68,
+                                16,
+                                composerRestingBottom + 74,
                               ),
+                              itemCount: messages.length,
+                              itemBuilder: (context, index) {
+                                final message = messages[index];
+                                return ChatBubble(
+                                  key: ValueKey(
+                                    'chat-message-reveal-${message.id}',
+                                  ),
+                                  message: message,
+                                  articlesById: articlesById,
+                                  onFeedback: (feedback) => _onFeedback(
+                                    message.id,
+                                    message.logId,
+                                    feedback,
+                                  ),
+                                  onCitationClick: (articleId) =>
+                                      _onCitationClick(
+                                        message.logId,
+                                        articleId,
+                                      ),
+                                  onSuggestionTap: _send,
+                                  onRetry: _retry,
+                                  onSave: _saveAnswerToMemory,
+                                  onBrowseKnowledge: () {
+                                    context.go(AppRoutes.knowledge);
+                                  },
+                                );
+                              },
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  ChatInputBar(
+                ),
+                // Floating bottom composer + jump-to-bottom button sit outside
+                // GlassBackdropSource so keyboard translation runs purely on
+                // the GPU compositor layer without relayouting the list or
+                // triggering backdrop snapshot readbacks.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ChatInputBar(
                     controller: _controller,
                     loadSkills: ref
                         .watch(hostedAgentServiceProvider)
@@ -2234,9 +2208,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         ? () => unawaited(_stopGeneration())
                         : null,
                     onOpenTools: _showChatTools,
+                    topAccessory: Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: AnimatedOpacity(
+                        opacity: _showJumpToBottom ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOut,
+                        child: IgnorePointer(
+                          ignoring: !_showJumpToBottom,
+                          child: _ChatTopButton(
+                            surfaceKey: const ValueKey('chat-jump-surface'),
+                            buttonKey: const ValueKey('chat-jump-button'),
+                            icon: Icons.arrow_downward_rounded,
+                            tooltip: s.chatJumpToBottom,
+                            onPressed: _showJumpToBottom ? _jumpToBottom : null,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ],
-              ),
                 ),
               Positioned(
                 top: 0,

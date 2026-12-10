@@ -101,7 +101,7 @@ class GlassBackdropController extends ChangeNotifier {
   DateTime? _lastCapture;
   Timer? _throttleTimer;
 
-  static const _minInterval = Duration(milliseconds: 48);
+  static const _minInterval = Duration(milliseconds: 64);
 
   ui.Image? get image => _image;
   Size get capturedSize => _capturedSize;
@@ -147,7 +147,7 @@ class GlassBackdropController extends ChangeNotifier {
     _lastCapture = DateTime.now();
     try {
       final size = renderObject.size;
-      final next = await renderObject.toImage(pixelRatio: 1.25);
+      final next = await renderObject.toImage(pixelRatio: 0.85);
       if (_disposed) {
         next.dispose();
         return;
@@ -228,11 +228,11 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
     if (controller == null) return widget.child;
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (notification is ScrollUpdateNotification ||
-            notification is ScrollEndNotification) {
-          controller.requestCapture(
-            immediate: notification is ScrollEndNotification,
-          );
+        if (notification is ScrollEndNotification) {
+          controller.requestCapture(immediate: true);
+        } else if (notification is ScrollUpdateNotification &&
+            (notification.scrollDelta?.abs() ?? 0) > 0.5) {
+          controller.requestCapture();
         }
         return false;
       },

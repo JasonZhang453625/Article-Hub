@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memora/features/chat/chat_bubble.dart';
 import 'package:memora/features/chat/chat_message.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
-import 'package:memora/shared/widgets/glass_surface.dart';
 
 void main() {
   testWidgets('renders liquid glass rounded code block and LaTeX math', (
@@ -59,14 +58,18 @@ void main() => print('hello');
     expect(find.textContaining(r'E = mc^2'), findsNothing);
     expect(find.textContaining(r'$100', findRichText: true), findsOneWidget);
 
-    // Code block uses rounded-rectangle GlassCard with language pill & copy GlassButton,
-    // and flutter_markdown's pre wrapper adds no white box background.
+    // Code block uses a clean rounded-rectangle container with neutral
+    // surface and no flutter_markdown white outer box.
     final markdownBody = tester.widget<MarkdownBody>(find.byType(MarkdownBody));
     final codeblockDecoration =
         markdownBody.styleSheet?.codeblockDecoration as BoxDecoration?;
     expect(codeblockDecoration?.color, isNull);
-    final codeCard = tester.widget<GlassCard>(find.byType(GlassCard));
-    expect(codeCard.borderRadius, 18.0);
+    final codeContainer = tester.widget<Container>(
+      find.byKey(const ValueKey('chat-code-block')),
+    );
+    final boxDecoration = codeContainer.decoration as BoxDecoration;
+    expect(boxDecoration.borderRadius, BorderRadius.circular(18));
+    expect(boxDecoration.color, isNot(Colors.white));
     expect(find.text('DART'), findsOneWidget);
     expect(find.byIcon(Icons.content_copy_rounded), findsOneWidget);
   });

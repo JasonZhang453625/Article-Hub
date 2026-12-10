@@ -12,7 +12,6 @@ import '../../data/models/passage.dart';
 import '../../data/models/chat_attachment.dart';
 import '../../shared/providers/locale_provider.dart';
 import '../../shared/utils/locale_strings.dart';
-import '../../shared/widgets/glass_surface.dart';
 import 'chat_message.dart';
 import 'chat_citation_chips.dart';
 import 'chat_feedback.dart';
@@ -125,7 +124,7 @@ class ChatBubble extends ConsumerWidget {
             margin: const EdgeInsets.only(bottom: 25),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.82,
+              maxWidth: MediaQuery.sizeOf(context).width * 0.82,
             ),
             decoration: BoxDecoration(
               color: theme.colorScheme.primary,
@@ -502,85 +501,98 @@ class _CodeBlockState extends State<_CodeBlock> {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final colorScheme = theme.colorScheme;
+    final surfaceColor = dark
+        ? const Color(0xFF171E26)
+        : const Color(0xFFF2F5F8);
+    final headerColor = dark
+        ? Colors.white.withValues(alpha: 0.045)
+        : Colors.black.withValues(alpha: 0.032);
+    final borderColor = dark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.075);
     final codeStyle = theme.textTheme.bodyMedium?.copyWith(
       color: colorScheme.onSurface,
       fontFamily: 'monospace',
       fontSize: 13.5,
-      height: 1.5,
+      height: 1.55,
     );
 
     return Padding(
       // Reserve clean vertical margin inside flutter_markdown's pre container
-      // so the rounded-rectangle GlassCard and its drop shadow render cleanly
-      // with zero white outer box.
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
-      child: GlassCard(
-        borderRadius: 18.0,
-        padding: EdgeInsets.zero,
-        tintColor: dark ? const Color(0xFF1A232E) : const Color(0xFFEBF2F7),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 8, 2),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        widget.language,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
+      // so the rounded-rectangle code block renders cleanly with zero white box.
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 14),
+      child: Container(
+        key: const ValueKey('chat-code-block'),
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: borderColor, width: 0.9),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.20 : 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: headerColor,
+              padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+              child: Row(
+                children: [
+                  Text(
+                    widget.language,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const Spacer(),
+                  Tooltip(
+                    message: _copied ? '已复制' : '复制代码',
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _copy,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: Icon(
+                              _copied
+                                  ? Icons.check_rounded
+                                  : Icons.content_copy_rounded,
+                              key: ValueKey(_copied),
+                              size: 16,
+                              color: _copied
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    const Spacer(),
-                    GlassButton(
-                      iconOnly: true,
-                      dimension: 32,
-                      size: GlassButtonSize.sm,
-                      material: GlassMaterial.clear,
-                      pull: false,
-                      tooltip: _copied ? '已复制' : '复制代码',
-                      onPressed: _copy,
-                      child: GlassSwap(
-                        child: Icon(
-                          _copied
-                              ? Icons.check_rounded
-                              : Icons.content_copy_rounded,
-                          key: ValueKey(_copied),
-                          size: 16,
-                          color: _copied
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              Scrollbar(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-                  child: Text(widget.code, style: codeStyle, softWrap: false),
-                ),
+            ),
+            Scrollbar(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                child: Text(widget.code, style: codeStyle, softWrap: false),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

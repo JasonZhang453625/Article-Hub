@@ -22,6 +22,11 @@ class ChatInputBar extends StatelessWidget {
   /// Opens the tools bottom sheet ("+" button).
   final VoidCallback onOpenTools;
 
+  /// Optional floating control positioned directly above the composer that
+  /// rides along on the same GPU keyboard-avoidance translation (e.g. the
+  /// jump-to-bottom button).
+  final Widget? topAccessory;
+
   const ChatInputBar({
     super.key,
     required this.controller,
@@ -34,26 +39,18 @@ class ChatInputBar extends StatelessWidget {
     this.focusNode,
     this.attachments = const [],
     this.onRemoveAttachment,
+    this.topAccessory,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
-    final paddingBottom = MediaQuery.paddingOf(context).bottom;
-    // Clamp composer clearance above the persistent bottom navigation bar so
-    // dismissing the keyboard smoothly stops at the dock without dipping or
-    // flashing.
-    final restingBottom = paddingBottom > 0 ? paddingBottom + 4.0 : 8.0;
-    final effectiveBottom = math.max(viewInsetsBottom + 8.0, restingBottom);
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 8,
-        top: 6,
-        bottom: effectiveBottom,
-      ),
+    // Keep the composer body cached in its own RepaintBoundary and pre-built
+    // outside MediaQuery.viewInsetsOf so keyboard open/dismiss only updates a
+    // compositor-layer Transform.translate instead of rebuilding 3 glass
+    // shaders or relayouting the message list on every IME frame.
+    final composer = RepaintBoundary(
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
@@ -117,9 +114,7 @@ class ChatInputBar extends StatelessWidget {
                     iconOnly: true,
                     dimension: 48,
                     material: GlassMaterial.tinted,
-                    tintColor: dark
-                        ? const Color(0xFF00AEEF)
-                        : const Color(0xFF10273F),
+                    tintColor: theme.colorScheme.primary,
                     foregroundColor: Colors.white,
                     tooltip: loading
                         ? (onStop != null ? s.cancel : null)
@@ -154,6 +149,60 @@ class ChatInputBar extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+    return _KeyboardLiftComposer(
+      topAccessory: topAccessory,
+      child: composer,
+    );
+  }
+}
+
+/// Translates the cached composer purely on the compositor layer as the OS
+/// keyboard opens and dismisses, clamping cleanly above the persistent bottom
+/// navigation bar without triggering any layout pass on the message list.
+class _KeyboardLiftComposer extends StatelessWidget {
+  final Widget? topAccessory;
+  final Widget child;
+
+  const _KeyboardLiftComposer({this.topAccessory, required this.child});
+
+  static double restingBottomFor(double paddingBottom) =>
+      paddingBottom > 0 ? paddingBottom + 4.0 : 8.0;
+
+  static double liftFor({
+    required double viewInsetsBottom,
+    required double paddingBottom,
+  }) {
+    final restingBottom = restingBottomFor(paddingBottom);
+    return math.max(0.0, viewInsetsBottom + 8.0 - restingBottom);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final paddingBottom = MediaQuery.paddingOf(context).bottom;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final restingBottom = restingBottomFor(paddingBottom);
+    final lift = liftFor(
+      viewInsetsBottom: viewInsetsBottom,
+      paddingBottom: paddingBottom,
+    );
+    return Transform.translate(
+      offset: Offset(0, -lift),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?topAccessory,
+          Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 8,
+              top: 6,
+              bottom: restingBottom,
+            ),
+            child: child,
+          ),
+        ],
       ),
     );
   }
