@@ -238,6 +238,7 @@ class _MobileShell extends StatelessWidget {
       child: Scaffold(
         extendBody: showContentBehindNavigation && !keyboardVisible,
         body: GlassBackdropSource(
+          repaintToken: currentIndex,
           child: Column(
             children: [
               ?offlineBanner,

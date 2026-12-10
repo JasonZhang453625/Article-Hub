@@ -1,300 +1,250 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-/// Gives glass controls a clean Flutter scene to sample on the web, where
-/// ImageFilter.shader cannot read the existing framebuffer.
-class GlassBackdropGroup extends StatefulWidget {
-  const GlassBackdropGroup({super.key, required this.child});
+/// Shared 1x1 transparent image so FragmentShaders that declare a `sampler2D`
+/// always have a valid texture bound even when rendering tinted or overlay modes.
+class GlassShaderTextures {
+  static ui.Image? _blank;
+  static Future<ui.Image>? _loading;
 
+  static ui.Image? get blank => _blank;
+
+  static Future<ui.Image> ensureBlank() {
+    if (_blank != null) return Future.value(_blank!);
+    return _loading ??= _createBlank();
+  }
+
+  static Future<ui.Image> _createBlank() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, 1, 1),
+      Paint()..color = const Color(0x00000000),
+    );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(1, 1);
+    picture.dispose();
+    _blank = image;
+    return image;
+  }
+}
+
+/// Provides a clean, loop-free backdrop snapshot for clear refracting glass on
+/// platforms where `ui.ImageFilter.isShaderFilterSupported` is false (Web, Skia,
+/// Windows), or when `forceCapture` is enabled (such as a local tab-bar lens
+/// refracting its own labels).
+///
+/// On Impeller (Android / iOS), full-screen floating glass uses
+/// `BackdropFilter(filter: ui.ImageFilter.shader(...))` directly at 60/120fps
+/// with zero texture readback.
+class GlassBackdropGroup extends StatefulWidget {
   final Widget child;
+  final bool forceCapture;
+
+  const GlassBackdropGroup({
+    super.key,
+    required this.child,
+    this.forceCapture = false,
+  });
 
   @override
   State<GlassBackdropGroup> createState() => _GlassBackdropGroupState();
 }
 
 class _GlassBackdropGroupState extends State<GlassBackdropGroup> {
-  final _Backdrop _backdrop = _Backdrop();
+  final GlassBackdropController _controller = GlassBackdropController();
+
+  bool get _enabled =>
+      widget.forceCapture || !ui.ImageFilter.isShaderFilterSupported;
 
   @override
   void dispose() {
-    _backdrop.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => kIsWeb
-      ? _BackdropScope(backdrop: _backdrop, child: widget.child)
-      : widget.child;
+  Widget build(BuildContext context) {
+    if (!_enabled) return widget.child;
+    return GlassBackdropScope(controller: _controller, child: widget.child);
+  }
 }
 
-class _BackdropScope extends InheritedWidget {
-  const _BackdropScope({required this.backdrop, required super.child});
+class GlassBackdropScope extends InheritedWidget {
+  final GlassBackdropController controller;
 
-  final _Backdrop backdrop;
+  const GlassBackdropScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
 
-  static _Backdrop? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_BackdropScope>()?.backdrop;
+  static GlassBackdropController? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<GlassBackdropScope>()
+      ?.controller;
+
+  static void invalidate(BuildContext context) {
+    maybeOf(context)?.requestCapture();
+  }
 
   @override
-  bool updateShouldNotify(_BackdropScope oldWidget) =>
-      backdrop != oldWidget.backdrop;
+  bool updateShouldNotify(GlassBackdropScope oldWidget) =>
+      controller != oldWidget.controller;
 }
 
-class _Backdrop extends ChangeNotifier {
-  final source = GlobalKey();
-  ui.Image? image;
-  bool _scheduled = false;
+class GlassBackdropController extends ChangeNotifier {
+  final GlobalKey boundaryKey = GlobalKey();
+  ui.Image? _image;
+  Size _capturedSize = Size.zero;
   bool _inFlight = false;
-  bool _dirty = false;
+  bool _pending = false;
   bool _disposed = false;
   bool _failed = false;
+  DateTime? _lastCapture;
+  Timer? _throttleTimer;
 
-  void refresh() {
+  static const _minInterval = Duration(milliseconds: 48);
+
+  ui.Image? get image => _image;
+  Size get capturedSize => _capturedSize;
+
+  void requestCapture({bool immediate = false}) {
     if (_disposed || _failed) return;
-    _dirty = true;
-    if (_scheduled || _inFlight) return;
-    _scheduled = true;
+    if (_inFlight) {
+      _pending = true;
+      return;
+    }
+    final now = DateTime.now();
+    final elapsed = _lastCapture == null
+        ? _minInterval
+        : now.difference(_lastCapture!);
+    if (!immediate && elapsed < _minInterval) {
+      _throttleTimer?.cancel();
+      _throttleTimer = Timer(_minInterval - elapsed, () {
+        if (!_disposed) _schedulePostFrame();
+      });
+      return;
+    }
+    _schedulePostFrame();
+  }
+
+  void _schedulePostFrame() {
+    if (_disposed || _inFlight || _pending) return;
+    _pending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _capture());
-    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _capture() async {
-    _scheduled = false;
-    if (_disposed || !_dirty) return;
-    final boundary = source.currentContext?.findRenderObject();
-    if (boundary is! RenderRepaintBoundary ||
-        !boundary.attached ||
-        !boundary.hasSize ||
-        boundary.size.isEmpty) {
+    if (_disposed || !_pending || _inFlight) return;
+    _pending = false;
+    final renderObject = boundaryKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderRepaintBoundary ||
+        !renderObject.attached ||
+        !renderObject.hasSize ||
+        renderObject.size.isEmpty ||
+        renderObject.debugNeedsPaint) {
       return;
     }
-    _dirty = false;
     _inFlight = true;
+    _lastCapture = DateTime.now();
     try {
-      final next = await boundary.toImage(pixelRatio: 0.85);
+      final size = renderObject.size;
+      final next = await renderObject.toImage(pixelRatio: 0.75);
       if (_disposed) {
         next.dispose();
         return;
       }
-      final previous = image;
-      image = next;
+      final previous = _image;
+      _image = next;
+      _capturedSize = size;
       notifyListeners();
       if (previous != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
       }
     } catch (error) {
       _failed = true;
-      debugPrint('Could not capture the glass backdrop: $error');
+      debugPrint('Glass backdrop capture unavailable: $error');
     } finally {
       _inFlight = false;
-      if (_dirty) refresh();
+      if (_pending && !_disposed) {
+        _pending = false;
+        requestCapture();
+      }
     }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    image?.dispose();
-    image = null;
+    _throttleTimer?.cancel();
+    _image?.dispose();
+    _image = null;
     super.dispose();
   }
 }
 
-/// Wrap the content only. Keep its glass overlays outside this boundary so
-/// their own output never enters the next backdrop image.
-class GlassBackdropSource extends StatelessWidget {
-  const GlassBackdropSource({super.key, required this.child});
-
+/// Marks the content layer behind glass controls. Glass overlays MUST sit
+/// outside this widget so they are never captured into their own backdrop.
+class GlassBackdropSource extends StatefulWidget {
   final Widget child;
+  final Object? repaintToken;
 
-  @override
-  Widget build(BuildContext context) {
-    if (!kIsWeb) return child;
-    final backdrop = _BackdropScope.maybeOf(context);
-    if (backdrop == null) return child;
-    backdrop.refresh();
-    return NotificationListener<ScrollNotification>(
-      onNotification: (_) {
-        backdrop.refresh();
-        return false;
-      },
-      child: _CaptureBoundary(
-        key: backdrop.source,
-        onPaint: backdrop.refresh,
-        child: child,
-      ),
-    );
-  }
-}
-
-class _CaptureBoundary extends SingleChildRenderObjectWidget {
-  const _CaptureBoundary({
+  const GlassBackdropSource({
     super.key,
-    required this.onPaint,
-    required super.child,
+    required this.child,
+    this.repaintToken,
   });
 
-  final VoidCallback onPaint;
-
   @override
-  RenderRepaintBoundary createRenderObject(BuildContext context) =>
-      _CaptureRenderBox(onPaint);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _CaptureRenderBox renderObject,
-  ) {
-    renderObject.onPaint = onPaint;
-  }
+  State<GlassBackdropSource> createState() => _GlassBackdropSourceState();
 }
 
-class _CaptureRenderBox extends RenderRepaintBoundary {
-  _CaptureRenderBox(this.onPaint);
-
-  VoidCallback onPaint;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    super.paint(context, offset);
-    onPaint();
-  }
-}
-
-class WebGlassBackdrop extends StatefulWidget {
-  const WebGlassBackdrop({
-    super.key,
-    required this.builder,
-    required this.bend,
-  });
-
-  final Widget Function(bool refracting) builder;
-  final double bend;
-
-  @override
-  State<WebGlassBackdrop> createState() => _WebGlassBackdropState();
-}
-
-class _WebGlassBackdropState extends State<WebGlassBackdrop> {
-  static Future<ui.FragmentProgram?>? _sharedProgram;
-  final _paintKey = GlobalKey();
-  _Backdrop? _backdrop;
-  ui.FragmentShader? _shader;
+class _GlassBackdropSourceState extends State<GlassBackdropSource> {
+  GlassBackdropController? _controller;
+  Brightness? _lastBrightness;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final backdrop = _BackdropScope.maybeOf(context);
-    if (_backdrop == backdrop) return;
-    _backdrop = backdrop;
-    if (backdrop != null) _load();
-  }
-
-  static Future<ui.FragmentProgram?> _program() async {
-    try {
-      return await ui.FragmentProgram.fromAsset('shaders/glass_scene.frag');
-    } catch (error) {
-      debugPrint('Web glass shader unavailable: $error');
-      return null;
-    }
-  }
-
-  Future<void> _load() async {
-    final program = await (_sharedProgram ??= _program());
-    if (mounted && program != null && _shader == null) {
-      setState(() => _shader = program.fragmentShader());
+    final next = GlassBackdropScope.maybeOf(context);
+    final brightness = Theme.of(context).brightness;
+    final changed = next != _controller || brightness != _lastBrightness;
+    _controller = next;
+    _lastBrightness = brightness;
+    if (changed) {
+      _controller?.requestCapture(immediate: true);
     }
   }
 
   @override
-  void dispose() {
-    _shader?.dispose();
-    super.dispose();
+  void didUpdateWidget(GlassBackdropSource oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repaintToken != widget.repaintToken) {
+      _controller?.requestCapture();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final backdrop = _backdrop;
-    final shader = _shader;
-    if (backdrop == null || shader == null) return widget.builder(false);
-    return ListenableBuilder(
-      listenable: backdrop,
-      builder: (context, _) {
-        if (backdrop.image == null) return widget.builder(false);
-        return CustomPaint(
-          key: _paintKey,
-          painter: _LensPainter(
-            backdrop: backdrop,
-            surface: _paintKey,
-            shader: shader,
-            bend: widget.bend,
-            base: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          child: widget.builder(true),
-        );
+    final controller = _controller;
+    if (controller == null) return widget.child;
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification is ScrollUpdateNotification ||
+            notification is ScrollEndNotification) {
+          controller.requestCapture(
+            immediate: notification is ScrollEndNotification,
+          );
+        }
+        return false;
       },
+      child: RepaintBoundary(
+        key: controller.boundaryKey,
+        child: widget.child,
+      ),
     );
   }
-}
-
-class _LensPainter extends CustomPainter {
-  const _LensPainter({
-    required this.backdrop,
-    required this.surface,
-    required this.shader,
-    required this.bend,
-    required this.base,
-  });
-
-  final _Backdrop backdrop;
-  final GlobalKey surface;
-  final ui.FragmentShader shader;
-  final double bend;
-  final Color base;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final image = backdrop.image;
-    final source = backdrop.source.currentContext?.findRenderObject();
-    final target = surface.currentContext?.findRenderObject();
-    if (image == null ||
-        source is! RenderBox ||
-        target is! RenderBox ||
-        size.isEmpty ||
-        !source.hasSize ||
-        source.size.isEmpty) {
-      return;
-    }
-    final origin = source.globalToLocal(target.localToGlobal(Offset.zero));
-    // Sample in scene coordinates even while the button stretches diagonally.
-    final xAxis =
-        source.globalToLocal(target.localToGlobal(const Offset(1, 0))) - origin;
-    final yAxis =
-        source.globalToLocal(target.localToGlobal(const Offset(0, 1))) - origin;
-    if (!origin.isFinite || !xAxis.isFinite || !yAxis.isFinite) return;
-
-    shader
-      ..setFloat(0, size.width)
-      ..setFloat(1, size.height)
-      ..setFloat(2, origin.dx)
-      ..setFloat(3, origin.dy)
-      ..setFloat(4, xAxis.dx)
-      ..setFloat(5, xAxis.dy)
-      ..setFloat(6, yAxis.dx)
-      ..setFloat(7, yAxis.dy)
-      ..setFloat(8, source.size.width)
-      ..setFloat(9, source.size.height)
-      ..setFloat(10, bend)
-      ..setFloat(11, base.r)
-      ..setFloat(12, base.g)
-      ..setFloat(13, base.b)
-      ..setImageSampler(0, image);
-    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
-  }
-
-  @override
-  bool shouldRepaint(_LensPainter oldDelegate) => true;
 }

@@ -36,6 +36,8 @@ class ChatInputBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return Container(
       padding: EdgeInsets.only(
         left: 16,
@@ -45,12 +47,17 @@ class ChatInputBar extends StatelessWidget {
         // keyboard; keep only safe-area clearance (home indicator).
         bottom: MediaQuery.of(context).padding.bottom + 8,
       ),
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: theme.scaffoldBackgroundColor,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: GlassSurface(
-            borderRadius: const BorderRadius.all(Radius.circular(28)),
+            material: GlassMaterial.clear,
+            optics: GlassOptics.input(dark: dark),
+            tintColor: dark ? const Color(0xFF1E2630) : Colors.white,
+            borderRadius: 28,
+            restHeight: 56,
+            canvasOverflow: const EdgeInsets.fromLTRB(14, 10, 14, 22),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
@@ -58,10 +65,13 @@ class ChatInputBar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (attachments.isNotEmpty) ...[
-                    _ChatAttachmentDrafts(
-                      attachments: attachments,
-                      removeTooltip: s.chatAttachmentRemove,
-                      onRemove: onRemoveAttachment,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: _ChatAttachmentDrafts(
+                        attachments: attachments,
+                        removeTooltip: s.chatAttachmentRemove,
+                        onRemove: onRemoveAttachment,
+                      ),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -74,7 +84,8 @@ class ChatInputBar extends StatelessWidget {
                         child: GlassButton(
                           key: const ValueKey('chat-tools-button'),
                           iconOnly: true,
-                          tone: GlassTone.clear,
+                          dimension: 48,
+                          material: GlassMaterial.clear,
                           tooltip: s.chatTools,
                           onPressed: onOpenTools,
                           child: const Icon(
@@ -95,27 +106,41 @@ class ChatInputBar extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       GlassButton(
-                        iconOnly: true,
-                        tone: GlassTone.accent,
                         key: const ValueKey('chat-send-button'),
+                        iconOnly: true,
+                        dimension: 48,
+                        material: GlassMaterial.tinted,
+                        tintColor: dark
+                            ? const Color(0xFF00AEEF)
+                            : const Color(0xFF10273F),
+                        foregroundColor: Colors.white,
                         tooltip: loading
                             ? (onStop != null ? s.cancel : null)
                             : s.chatSend,
                         onPressed: loading ? onStop : onSend,
-                        child: loading && onStop != null
-                            ? const Icon(
-                                Icons.stop_rounded,
-                                key: ValueKey('chat-stop-icon'),
-                              )
-                            : loading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                        child: GlassSwap(
+                          child: loading && onStop != null
+                              ? const Icon(
+                                  Icons.stop_rounded,
+                                  key: ValueKey('chat-stop-icon'),
+                                  size: 22,
+                                )
+                              : loading
+                              ? const SizedBox(
+                                  key: ValueKey('chat-loading-indicator'),
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.send_rounded,
+                                  key: ValueKey('chat-send-icon'),
+                                  size: 20,
                                 ),
-                              )
-                            : const Icon(Icons.send_rounded),
+                        ),
                       ),
                     ],
                   ),

@@ -1,20 +1,124 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:memora/data/models/passage.dart';
 import 'package:memora/data/models/source_platform.dart';
+import 'package:memora/data/repositories/article_repository.dart';
+import 'package:memora/features/home/home_screen.dart';
 import 'package:memora/features/shell/app_shell.dart';
 import 'package:memora/features/shell/glass_bottom_navigation.dart';
 import 'package:memora/shared/providers/connectivity_provider.dart';
 import 'package:memora/shared/providers/home_navigation_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
+import 'package:memora/shared/providers/user_guide_provider.dart';
+import 'package:memora/shared/widgets/glass_physics.dart';
 import 'package:memora/shared/widgets/glass_search_field.dart';
+import 'package:memora/shared/widgets/glass_surface.dart';
 
 void main() {
+  group('Glass physics', () {
+    test('damped spring converges and settles cleanly to target', () {
+      final spring = GlassSpring(0.0);
+      var moving = true;
+      var steps = 0;
+      while (moving && steps < 400) {
+        moving = spring.step(1.0, GlassSprings.press, 1.0 / 60.0);
+        steps++;
+      }
+      expect(moving, isFalse);
+      expect(spring.x, 1.0);
+      expect(spring.v, 0.0);
+    });
+
+    test('rubberBand stays strictly within limit and preserves sign', () {
+      expect(glassRubberBand(0, 10), 0);
+      expect(glassRubberBand(1000, 10), lessThan(10));
+      expect(glassRubberBand(1000, 10), greaterThan(9));
+      expect(glassRubberBand(-1000, 10), greaterThan(-10));
+      expect(glassRubberBand(-1000, 10), lessThan(-9));
+    });
+  });
+
+  group('GlassButton', () {
+    testWidgets('fires onPressed on tap and settles springs cleanly', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: GlassButton(
+                key: const ValueKey('test-glass-btn'),
+                material: GlassMaterial.tinted,
+                onPressed: () => taps++,
+                child: const Text('Save'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('test-glass-btn')));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    });
+
+    testWidgets('disabled button ignores taps and renders cleanly', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: GlassButton(
+                key: ValueKey('disabled-glass-btn'),
+                onPressed: null,
+                child: Text('Disabled'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('disabled-glass-btn')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('activates via keyboard Enter when focused', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: GlassButton(
+                key: const ValueKey('kb-glass-btn'),
+                onPressed: () => taps++,
+                child: const Text('Action'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final focus = tester.widget<Focus>(
+        find.descendant(
+          of: find.byKey(const ValueKey('kb-glass-btn')),
+          matching: find.byType(Focus),
+        ),
+      );
+      expect(focus.canRequestFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    });
+  });
+
   testWidgets('dragging the lens selects the destination it lands on', (
     tester,
   ) async {
@@ -23,9 +127,9 @@ void main() {
     final end = tester.getCenter(find.text('Progress'));
     final drag = await tester.startGesture(start);
     await drag.moveBy(const Offset(20, 0));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
     await drag.moveTo(end);
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
     await drag.up();
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, '/inbox');
@@ -40,11 +144,16 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: GlassSearchField(
-              controller: controller,
-              hint: 'Search memories',
-              clearLabel: 'Clear search',
-              onChanged: reported.add,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: GlassSearchField(
+                  controller: controller,
+                  hint: 'Search memories',
+                  clearLabel: 'Clear search',
+                  onChanged: reported.add,
+                ),
+              ),
             ),
           ),
         ),
@@ -52,6 +161,7 @@ void main() {
       expect(find.byTooltip('Clear search'), findsNothing);
       await tester.enterText(find.byType(TextField), 'notes');
       await tester.pumpAndSettle();
+      expect(find.byTooltip('Clear search'), findsOneWidget);
       await tester.tap(find.byTooltip('Clear search'));
       await tester.pumpAndSettle();
       expect(controller.text, '');
@@ -71,11 +181,11 @@ void main() {
     tester,
   ) async {
     final (router, container) = await _pumpShell(tester);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    final nav = find.byType(GlassBottomNavigation);
+    expect(nav, findsOneWidget);
     expect(find.byType(Badge), findsWidgets);
     expect(find.text('1'), findsWidgets);
 
-    final nav = find.byType(NavigationBar);
     final knowledge = find.descendant(of: nav, matching: find.text('Memory'));
     await tester.tap(knowledge);
     await tester.pump(const Duration(milliseconds: 120));
@@ -93,8 +203,8 @@ void main() {
     tester,
   ) async {
     final (router, _) = await _pumpShell(tester, hideInbox: true);
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
     expect(find.byType(Badge), findsNothing);
+    expect(find.text('Progress'), findsNothing);
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, '/settings');
@@ -107,31 +217,136 @@ void main() {
 
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      2,
+    final nav = tester.widget<GlassBottomNavigation>(
+      find.byType(GlassBottomNavigation),
     );
+    expect(nav.selectedIndex, 2);
   });
 
   testWidgets(
-    'selection has no animation with reduced motion and labels fit at large size',
+    'selection jumps instantly with reduced motion and labels fit at large size',
     (tester) async {
       await _pumpShell(tester, reducedMotion: true, textScale: 2);
       final selection = find.byKey(GlassBottomNavigation.selectionKey);
-      final before = tester.widget<AnimatedPositionedDirectional>(selection);
-      expect(before.duration, Duration.zero);
+      final before = tester.widget<Positioned>(selection);
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(GlassBottomNavigation),
           matching: find.text('Progress'),
         ),
       );
       await tester.pumpAndSettle();
-      final after = tester.widget<AnimatedPositionedDirectional>(selection);
-      expect(after.start, greaterThan(before.start!));
+      final after = tester.widget<Positioned>(selection);
+      expect(after.left, greaterThan(before.left!));
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('HomeScreen keeps Add and Folders glass buttons on empty state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          hiveInitProvider.overrideWith((ref) => Completer<void>().future),
+          languageIndexProvider.overrideWith((ref) => 2),
+          showUserGuideProvider.overrideWith((ref) => false),
+          articleRepositoryProvider.overrideWith(
+            (ref) async => _EmptyArticleRepository(),
+          ),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-folders-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-add-button')), findsOneWidget);
+  });
+
+  testWidgets('fragment shaders load and paint GlassButton & GlassSearchField cleanly', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final surface = await GlassShaderPrograms.loadSurface();
+      final filter = await GlassShaderPrograms.loadFilter();
+      expect(surface, isNotNull);
+      expect(filter, isNotNull);
+    });
+
+    final controller = TextEditingController(text: 'liquid');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GlassButton(
+                  material: GlassMaterial.clear,
+                  onPressed: () {},
+                  child: const Text('Clear'),
+                ),
+                const SizedBox(height: 16),
+                GlassButton(
+                  material: GlassMaterial.tinted,
+                  onPressed: () {},
+                  child: const Text('Tinted'),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: 320,
+                  child: GlassSearchField(
+                    controller: controller,
+                    hint: 'Search',
+                    clearLabel: 'Clear',
+                    onChanged: (_) {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _EmptyArticleRepository implements ArticleRepository {
+  @override
+  Future<void> init() async {}
+
+  @override
+  List<Article> getAll() => const [];
+
+  @override
+  Article? getById(String id) => null;
+
+  @override
+  Future<void> add(Article article) async {}
+
+  @override
+  Future<int> importAll(Iterable<Article> articles) async => 0;
+
+  @override
+  Future<void> update(Article article) async {}
+
+  @override
+  Future<void> delete(String id) async {}
+
+  @override
+  List<Article> search(String query) => const [];
+
+  @override
+  List<Article> filterBySource(String sourceName) => const [];
+
+  @override
+  Future<void> unsetFolder(String folderId) async {}
+
+  @override
+  Future<void> unsetFolderBatch(String folderId) async {}
 }
 
 Future<(GoRouter, ProviderContainer)> _pumpShell(

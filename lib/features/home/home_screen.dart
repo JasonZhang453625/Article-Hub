@@ -146,28 +146,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       floatingActionButton: null,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeOutCubic,
-              child: showHeader
-                  ? DelayedReveal(
-                      key: const ValueKey('home-header'),
-                      child: HomeHeader(
-                        onClose: () {
-                          ref
-                              .read(homeHeaderVisibilityProvider.notifier)
-                              .dismiss();
-                        },
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            const DelayedReveal(delayMs: 80, child: SearchFilterBar()),
-            Expanded(
-              child: filteredArticles.when(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isMasterDetail = constraints.maxWidth >= desktopBreakpoint;
+            final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+            Widget buildListArea() {
+              return filteredArticles.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (error, stack) => Center(
                   child: Column(
@@ -178,10 +163,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         child: Text('${s.failedToLoad}: $error'),
                       ),
                       const SizedBox(height: 8),
-                      FilledButton.icon(
+                      GlassButton(
+                        material: GlassMaterial.tinted,
                         onPressed: () => ref.invalidate(articlesProvider),
-                        icon: const Icon(Icons.refresh, size: 18),
-                        label: const Text('Retry'),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.refresh_rounded, size: 18),
+                            const SizedBox(width: 8),
+                            Text(s.retry),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -190,38 +182,100 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   if (articles.isEmpty && !showGuide) {
                     return EmptyState(message: s.noArticlesMatch);
                   }
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isMasterDetail =
-                          constraints.maxWidth >= desktopBreakpoint;
-
-                      final articleList = _ArticleListView(
-                        articles: articles,
-                        isMasterDetail: isMasterDetail,
-                        scrollController: _articleScrollController,
-                      );
-
-                      if (!isMasterDetail) {
-                        return articleList;
-                      }
-
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 2, child: articleList),
-                          const VerticalDivider(width: 1, thickness: 1),
-                          const Expanded(
-                            flex: 3,
-                            child: ClipRect(child: DetailPane()),
-                          ),
-                        ],
-                      );
-                    },
+                  return _ArticleListView(
+                    articles: articles,
+                    isMasterDetail: isMasterDetail,
+                    scrollController: _articleScrollController,
                   );
                 },
+              );
+            }
+
+            final listPane = GlassBackdropGroup(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  GlassBackdropSource(
+                    repaintToken: filteredArticles.valueOrNull?.length ?? 0,
+                    child: buildListArea(),
+                  ),
+                  Positioned(
+                    left: 16,
+                    bottom: 18 + bottomInset,
+                    child: GlassButton(
+                      key: const ValueKey('home-folders-button'),
+                      iconOnly: true,
+                      dimension: 52,
+                      tooltip: s.foldersTitle,
+                      material: GlassMaterial.clear,
+                      onPressed: () => context.push(AppRoutes.folders),
+                      child: const Icon(Icons.folder_rounded, size: 22),
+                    ),
+                  ),
+                  Positioned(
+                    right: 16,
+                    bottom: 18 + bottomInset,
+                    child: GlassButton(
+                      key: const ValueKey('home-add-button'),
+                      dimension: 52,
+                      material: GlassMaterial.tinted,
+                      tintColor: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF00AEEF)
+                          : const Color(0xFF10273F),
+                      foregroundColor: Colors.white,
+                      onPressed: () => context.push(AppRoutes.addArticle),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.add_rounded, size: 22),
+                          const SizedBox(width: 6),
+                          Text(s.add),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+            );
+
+            return Column(
+              children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeOutCubic,
+                  child: showHeader
+                      ? DelayedReveal(
+                          key: const ValueKey('home-header'),
+                          child: HomeHeader(
+                            onClose: () {
+                              ref
+                                  .read(homeHeaderVisibilityProvider.notifier)
+                                  .dismiss();
+                            },
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                const DelayedReveal(delayMs: 80, child: SearchFilterBar()),
+                Expanded(
+                  child: isMasterDetail
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 2, child: listPane),
+                            const VerticalDivider(width: 1, thickness: 1),
+                            const Expanded(
+                              flex: 3,
+                              child: ClipRect(child: DetailPane()),
+                            ),
+                          ],
+                        )
+                      : listPane,
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -243,90 +297,51 @@ class _ArticleListView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final showGuide = ref.watch(showUserGuideProvider);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final strings = ref.watch(stringsProvider);
-    return GlassBackdropGroup(
-      child: Stack(
-        children: [
-          GlassBackdropSource(
-            child: RefreshIndicator(
-              onRefresh: () async {
-                ref.read(articlesProvider.notifier).refresh();
-              },
-              child: ListView.builder(
-                controller: scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.only(top: 8, bottom: 104 + bottomInset),
-                itemCount: articles.length + (showGuide ? 1 : 0),
-                itemBuilder: (context, index) {
-                  if (showGuide && index == 0) return const UserGuideCard();
-                  final article = articles[index - (showGuide ? 1 : 0)];
-                  final selectedId = isMasterDetail
-                      ? ref.watch(selectedArticleIdProvider)
-                      : null;
-                  return DelayedReveal(
-                    delayMs: 110 + (index * 42).clamp(0, 260),
-                    beginOffset: const Offset(0, 0.08),
-                    child: ArticleCard(
-                      article: article,
-                      isSelected: isMasterDetail && selectedId == article.id,
-                      onTap: () {
-                        if (isMasterDetail) {
-                          if (selectedId == article.id) {
-                            ref.read(selectedArticleIdProvider.notifier).state =
-                                null;
-                          } else {
-                            ref.read(selectedArticleIdProvider.notifier).state =
-                                article.id;
-                          }
-                        } else {
-                          context.push(
-                            AppRoutes.summaryWithId(article.id),
-                            extra: article,
-                          );
-                        }
-                      },
-                      onInfoTap: () {
-                        context.push(
-                          AppRoutes.detailWithId(article.id),
-                          extra: article,
-                        );
-                      },
-                    ),
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.read(articlesProvider.notifier).refresh();
+      },
+      child: ListView.builder(
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(top: 8, bottom: 104 + bottomInset),
+        itemCount: articles.length + (showGuide ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (showGuide && index == 0) return const UserGuideCard();
+          final article = articles[index - (showGuide ? 1 : 0)];
+          final selectedId = isMasterDetail
+              ? ref.watch(selectedArticleIdProvider)
+              : null;
+          return DelayedReveal(
+            delayMs: 110 + (index * 42).clamp(0, 260),
+            beginOffset: const Offset(0, 0.08),
+            child: ArticleCard(
+              article: article,
+              isSelected: isMasterDetail && selectedId == article.id,
+              onTap: () {
+                if (isMasterDetail) {
+                  if (selectedId == article.id) {
+                    ref.read(selectedArticleIdProvider.notifier).state = null;
+                  } else {
+                    ref.read(selectedArticleIdProvider.notifier).state =
+                        article.id;
+                  }
+                } else {
+                  context.push(
+                    AppRoutes.summaryWithId(article.id),
+                    extra: article,
                   );
-                },
-              ),
+                }
+              },
+              onInfoTap: () {
+                context.push(
+                  AppRoutes.detailWithId(article.id),
+                  extra: article,
+                );
+              },
             ),
-          ),
-          Positioned(
-            left: 16,
-            bottom: 18 + bottomInset,
-            child: GlassButton(
-              iconOnly: true,
-              tooltip: strings.foldersTitle,
-              tone: GlassTone.clear,
-              effect: GlassEffect.liquid,
-              onPressed: () => context.push(AppRoutes.folders),
-              child: const Icon(Icons.folder_rounded),
-            ),
-          ),
-          Positioned(
-            right: 16,
-            bottom: 18 + bottomInset,
-            child: GlassButton(
-              tone: GlassTone.accent,
-              effect: GlassEffect.liquid,
-              onPressed: () => context.push(AppRoutes.addArticle),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.add_rounded),
-                  const SizedBox(width: 6),
-                  Text(strings.add),
-                ],
-              ),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

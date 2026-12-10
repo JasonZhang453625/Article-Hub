@@ -289,15 +289,17 @@ class _SourceChip extends StatelessWidget {
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 16, color: iconColor),
-          const SizedBox(width: 8),
+          const SizedBox(width: 7),
           Text(
             label,
             style: TextStyle(
               fontSize: 13,
               color: labelColor,
               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+              letterSpacing: -0.1,
             ),
           ),
         ],
@@ -306,30 +308,39 @@ class _SourceChip extends StatelessWidget {
     return Semantics(
       selected: isSelected,
       button: true,
-      child: Material(
-        color: Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: isSelected
-            ? GlassSurface(
-                tone: GlassTone.selected,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    customBorder: const StadiumBorder(),
-                    onTap: onTap,
+            ? GlassButton(
+                material: GlassMaterial.tinted,
+                tintColor: isDark ? const Color(0xFF2B3947) : Colors.white,
+                foregroundColor: labelColor,
+                size: GlassButtonSize.sm,
+                dimension: 38,
+                pull: false,
+                padding: EdgeInsets.zero,
+                onPressed: onTap,
+                child: content,
+              )
+            : MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: onTap,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : Colors.black.withValues(alpha: 0.045),
+                      borderRadius: GlassSurface.capsule,
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.06),
+                        width: 0.75,
+                      ),
+                    ),
                     child: content,
                   ),
-                ),
-              )
-            : InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: onTap,
-                child: Ink(
-                  decoration: BoxDecoration(
-                    color: chipBg,
-                    borderRadius: GlassSurface.capsule,
-                    border: Border.all(color: color.withValues(alpha: 0.22)),
-                  ),
-                  child: content,
                 ),
               ),
       ),

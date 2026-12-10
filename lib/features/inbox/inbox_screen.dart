@@ -37,7 +37,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               ),
               const SizedBox(height: 8),
               GlassButton(
-                tone: GlassTone.accent,
+                material: GlassMaterial.tinted,
                 onPressed: () => ref.invalidate(articlesProvider),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -215,6 +215,9 @@ class _InboxTile extends ConsumerWidget {
           if (showRetry)
             GlassButton(
               iconOnly: true,
+              dimension: 40,
+              material: GlassMaterial.clear,
+              pull: false,
               tooltip: s.retry,
               onPressed: () async {
                 try {
