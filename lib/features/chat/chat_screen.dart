@@ -33,6 +33,8 @@ import '../../shared/utils/ai_error_messages.dart';
 import '../../shared/utils/locale_strings.dart';
 import '../../shared/utils/snackbar_helpers.dart';
 import '../../shared/widgets/agent_client_tool_host.dart';
+import '../../shared/widgets/glass_backdrop.dart';
+import '../../shared/widgets/glass_surface.dart';
 import 'chat_message.dart';
 import 'chat_bubble.dart';
 import 'chat_empty_state.dart';
@@ -2077,10 +2079,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       .read(chatSessionsProvider.notifier)
                       .setThreadPinned,
                 ),
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              Column(
+          body: GlassBackdropGroup(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                GlassBackdropSource(
+                  repaintToken: Object.hash(
+                    chatState?.activeThreadId,
+                    messages.length,
+                    _loading,
+                  ),
+                  child: Column(
                 children: [
                   Expanded(
                     child: Stack(
@@ -2227,6 +2236,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ),
                 ],
               ),
+                ),
               Positioned(
                 top: 0,
                 left: 0,
@@ -2277,6 +2287,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),
@@ -2350,32 +2361,20 @@ class _ChatTopButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox.square(
+      key: surfaceKey,
       dimension: 48,
       child: Center(
-        child: Material(
-          key: surfaceKey,
-          color: isDark ? Colors.black : Colors.white,
-          shape: isDark
-              ? const CircleBorder(side: BorderSide(color: Color(0xFFB8C0C8)))
-              : const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: IconButton(
-            key: buttonKey,
-            icon: Icon(icon),
-            tooltip: tooltip,
-            onPressed: onPressed,
-            style: IconButton.styleFrom(
-              foregroundColor: isDark
-                  ? const Color(0xFFF1F3F5)
-                  : const Color(0xFF10273F),
-              disabledForegroundColor: isDark
-                  ? const Color(0xFF929AA2)
-                  : const Color(0xFF8FA3B1),
-              minimumSize: const Size.square(40),
-              maximumSize: const Size.square(40),
-              padding: EdgeInsets.zero,
-            ),
-          ),
+        child: GlassButton(
+          key: buttonKey,
+          iconOnly: true,
+          dimension: 44,
+          material: GlassMaterial.clear,
+          foregroundColor: isDark
+              ? const Color(0xFFF5F5F7)
+              : const Color(0xFF10273F),
+          tooltip: tooltip,
+          onPressed: onPressed,
+          child: Icon(icon, size: 22),
         ),
       ),
     );

@@ -27,6 +27,7 @@ import 'package:memora/shared/providers/pipeline_provider.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/sync_providers.dart';
+import 'package:memora/shared/widgets/glass_surface.dart';
 
 /// Phase 3.4 widget tests for the Chat screen states.
 ///
@@ -894,12 +895,14 @@ void main() {
     );
 
     for (final key in const [
-      ValueKey('chat-sidebar-surface'),
-      ValueKey('chat-settings-surface'),
+      ValueKey('chat-sidebar-button'),
+      ValueKey('chat-settings-button'),
     ]) {
-      final surface = tester.widget<Material>(find.byKey(key));
-      expect(surface.color, Colors.white);
-      expect(surface.shape, isA<CircleBorder>());
+      final button = tester.widget<GlassButton>(find.byKey(key));
+      expect(button.material, GlassMaterial.clear);
+      expect(button.iconOnly, isTrue);
+      expect(button.dimension, 44);
+      expect(button.foregroundColor, const Color(0xFF10273F));
     }
 
     final fade = tester.widget<DecoratedBox>(
@@ -921,14 +924,14 @@ void main() {
     expect(gradient.colors.last.a, 0);
 
     for (final key in const [
-      ValueKey('chat-sidebar-surface'),
-      ValueKey('chat-settings-surface'),
+      ValueKey('chat-sidebar-button'),
+      ValueKey('chat-settings-button'),
     ]) {
-      final surface = tester.widget<Material>(find.byKey(key));
-      expect(surface.color, Colors.black);
-      final shape = surface.shape! as CircleBorder;
-      expect(shape.side.color, const Color(0xFFB8C0C8));
-      expect(shape.side.width, 1);
+      final button = tester.widget<GlassButton>(find.byKey(key));
+      expect(button.material, GlassMaterial.clear);
+      expect(button.iconOnly, isTrue);
+      expect(button.dimension, 44);
+      expect(button.foregroundColor, const Color(0xFFF5F5F7));
     }
   });
 
