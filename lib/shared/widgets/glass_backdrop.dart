@@ -42,11 +42,13 @@ class GlassShaderTextures {
 class GlassBackdropGroup extends StatefulWidget {
   final Widget child;
   final bool forceCapture;
+  final double pixelRatio;
 
   const GlassBackdropGroup({
     super.key,
     required this.child,
     this.forceCapture = false,
+    this.pixelRatio = 0.85,
   });
 
   @override
@@ -54,7 +56,9 @@ class GlassBackdropGroup extends StatefulWidget {
 }
 
 class _GlassBackdropGroupState extends State<GlassBackdropGroup> {
-  final GlassBackdropController _controller = GlassBackdropController();
+  late final GlassBackdropController _controller = GlassBackdropController(
+    pixelRatio: widget.pixelRatio,
+  );
 
   @override
   void dispose() {
@@ -64,16 +68,23 @@ class _GlassBackdropGroupState extends State<GlassBackdropGroup> {
 
   @override
   Widget build(BuildContext context) {
-    return GlassBackdropScope(controller: _controller, child: widget.child);
+    final parent = GlassBackdropScope.maybeOf(context);
+    return GlassBackdropScope(
+      controller: _controller,
+      parent: parent,
+      child: widget.child,
+    );
   }
 }
 
 class GlassBackdropScope extends InheritedWidget {
   final GlassBackdropController? controller;
+  final GlassBackdropController? parent;
 
   const GlassBackdropScope({
     super.key,
     required this.controller,
+    this.parent,
     required super.child,
   });
 
@@ -81,16 +92,24 @@ class GlassBackdropScope extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<GlassBackdropScope>()
       ?.controller;
 
+  static GlassBackdropController? maybeParentOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<GlassBackdropScope>()
+      ?.parent;
+
   static void invalidate(BuildContext context) {
     maybeOf(context)?.requestCapture();
   }
 
   @override
   bool updateShouldNotify(GlassBackdropScope oldWidget) =>
-      controller != oldWidget.controller;
+      controller != oldWidget.controller || parent != oldWidget.parent;
 }
 
 class GlassBackdropController extends ChangeNotifier {
+  final double pixelRatio;
+
+  GlassBackdropController({this.pixelRatio = 0.85});
+
   final GlobalKey boundaryKey = GlobalKey();
   ui.Image? _image;
   Size _capturedSize = Size.zero;
@@ -147,7 +166,7 @@ class GlassBackdropController extends ChangeNotifier {
     _lastCapture = DateTime.now();
     try {
       final size = renderObject.size;
-      final next = await renderObject.toImage(pixelRatio: 0.85);
+      final next = await renderObject.toImage(pixelRatio: pixelRatio);
       if (_disposed) {
         next.dispose();
         return;
@@ -199,14 +218,28 @@ class GlassBackdropSource extends StatefulWidget {
 
 class _GlassBackdropSourceState extends State<GlassBackdropSource> {
   GlassBackdropController? _controller;
+  GlassBackdropController? _parentController;
   Brightness? _lastBrightness;
+
+  void _onParentUpdated() {
+    _controller?.requestCapture();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final next = GlassBackdropScope.maybeOf(context);
+    final nextParent = GlassBackdropScope.maybeParentOf(context);
     final brightness = Theme.of(context).brightness;
-    final changed = next != _controller || brightness != _lastBrightness;
+    final changed =
+        next != _controller ||
+        nextParent != _parentController ||
+        brightness != _lastBrightness;
+    if (nextParent != _parentController) {
+      _parentController?.removeListener(_onParentUpdated);
+      nextParent?.addListener(_onParentUpdated);
+      _parentController = nextParent;
+    }
     _controller = next;
     _lastBrightness = brightness;
     if (changed) {
@@ -215,10 +248,16 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
   }
 
   @override
+  void dispose() {
+    _parentController?.removeListener(_onParentUpdated);
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(GlassBackdropSource oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repaintToken != widget.repaintToken) {
-      _controller?.requestCapture(immediate: true);
+      _controller?.requestCapture();
     }
   }
 
@@ -238,9 +277,13 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
       },
       child: RepaintBoundary(
         key: controller.boundaryKey,
-        // Prevent glass widgets inside the captured scene from sampling the
-        // very backdrop texture that captures themselves.
-        child: GlassBackdropScope(controller: null, child: widget.child),
+        // Expose the outer parent backdrop (never `controller` itself) so nested
+        // glass docks can refract the page behind them while sibling lenses
+        // refract the dock + labels cleanly without feedback loops.
+        child: GlassBackdropScope(
+          controller: _parentController,
+          child: widget.child,
+        ),
       ),
     );
   }

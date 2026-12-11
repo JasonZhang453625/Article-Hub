@@ -106,6 +106,7 @@ class AccountScreen extends ConsumerWidget {
               Center(
                 child: GlassCard(
                   borderRadius: 24,
+                  showShadow: false,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
                     vertical: 16,
@@ -217,6 +218,7 @@ class AccountScreen extends ConsumerWidget {
                 ),
                 GlassCard(
                   borderRadius: 24,
+                  showShadow: false,
                   child: SizedBox(
                     width: double.infinity,
                     child: Column(
@@ -340,6 +342,7 @@ class _SyncStatusCardState extends ConsumerState<_SyncStatusCard> {
     return GlassCard(
       borderRadius: 24,
       padding: const EdgeInsets.all(16),
+      showShadow: false,
       child: SizedBox(
         width: double.infinity,
         child: Column(
@@ -620,6 +623,7 @@ class _StatCard extends StatelessWidget {
     return GlassCard(
       borderRadius: 24,
       padding: const EdgeInsets.all(16),
+      showShadow: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

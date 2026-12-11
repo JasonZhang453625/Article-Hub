@@ -169,7 +169,12 @@ class GlassOptics {
   }
 
   /// Frosted field glass (`OPTICS` in `glass-input.tsx` and `glass-search.tsx`).
-  factory GlassOptics.input({required bool dark}) {
+  factory GlassOptics.input({
+    required bool dark,
+    double? shadowOpacity,
+    double? shadowSoftness,
+    double? shadowOffset,
+  }) {
     return GlassOptics(
       bevel: 50.4,
       refract: 36.0,
@@ -181,9 +186,9 @@ class GlassOptics {
       topRefl: 0.075,
       inner: 0.025,
       caustic: 0.02,
-      shadowOpacity: dark ? 0.22 : 0.09,
-      shadowSoftness: 44.0,
-      shadowOffset: 16.0,
+      shadowOpacity: shadowOpacity ?? (dark ? 0.22 : 0.09),
+      shadowSoftness: shadowSoftness ?? 44.0,
+      shadowOffset: shadowOffset ?? 16.0,
       shadowFlush: true,
       outlineColor: dark ? Colors.white : Colors.black,
       outlineAlpha: dark ? 0.18 : 0.13,
@@ -191,31 +196,33 @@ class GlassOptics {
     );
   }
 
-  /// Floating navigation dock glass (frosted refracting clear capsule).
-  factory GlassOptics.dock({required bool dark}) {
+  /// Floating navigation dock glass (clear frosted refracting capsule so page
+  /// content remains legible and visibly bends along the curved glass rim).
+  factory GlassOptics.dock({required bool dark, bool showShadow = true}) {
     return GlassOptics(
-      bevel: 50.4,
-      refract: 38.0,
-      dispersion: 0.10,
-      frostBlur: 3.4,
-      tintCover: dark ? 0.56 : 0.62,
-      saturation: 1.48,
-      rim: dark ? 0.50 : 0.54,
-      topRefl: 0.14,
-      inner: 0.05,
-      caustic: 0.04,
-      shadowOpacity: dark ? 0.28 : 0.13,
-      shadowSoftness: 44.0,
-      shadowOffset: 18.0,
+      bevel: 54.0,
+      refract: 44.0,
+      dispersion: 0.16,
+      bendDepth: 1.25,
+      frostBlur: 2.2,
+      tintCover: dark ? 0.38 : 0.44,
+      saturation: 1.45,
+      rim: dark ? 0.58 : 0.62,
+      topRefl: 0.18,
+      inner: 0.06,
+      caustic: 0.06,
+      shadowOpacity: showShadow ? (dark ? 0.28 : 0.13) : 0.0,
+      shadowSoftness: showShadow ? 44.0 : 0.0,
+      shadowOffset: showShadow ? 18.0 : 0.0,
       shadowFlush: true,
       outlineColor: dark ? Colors.white : Colors.black,
-      outlineAlpha: dark ? 0.18 : 0.10,
+      outlineAlpha: dark ? 0.20 : 0.10,
       outlineWidth: 0.85,
     );
   }
 
   /// Frosted content card (`CARD_OPTICS` in `glass-card.tsx`).
-  factory GlassOptics.card({required bool dark}) {
+  factory GlassOptics.card({required bool dark, bool showShadow = true}) {
     return GlassOptics(
       bevel: 42.0,
       refract: 28.0,
@@ -229,9 +236,9 @@ class GlassOptics {
       topRefl: 0.0,
       inner: 0.0,
       caustic: 0.0,
-      shadowOpacity: dark ? 0.24 : 0.09,
-      shadowSoftness: 48.0,
-      shadowOffset: 18.0,
+      shadowOpacity: showShadow ? (dark ? 0.24 : 0.09) : 0.0,
+      shadowSoftness: showShadow ? 48.0 : 0.0,
+      shadowOffset: showShadow ? 18.0 : 0.0,
       shadowFlush: true,
       outlineColor: dark ? Colors.white : Colors.black,
       outlineAlpha: dark ? 0.28 : 0.08,
@@ -239,30 +246,36 @@ class GlassOptics {
     );
   }
 
-  /// Traveling segmented lens (`pressedLens` in `physics.ts` + `glass-lens.tsx`).
-  /// Stays optically clear while gliding over labels so it refracts and
-  /// magnifies them cleanly without turning into an opaque milky cover as the
-  /// lens fades back into the resting pill underneath.
+  /// Traveling segmented lens (`glass-lens.tsx` scaled to `OPTION_UNITS = 80`).
+  /// Keeps real optical refraction, convex magnification, prismatic RGB
+  /// dispersion, and specular rim even at rest, then swells into full crystal-
+  /// clear magnifying glass while pressed, dragged, or gliding between tabs.
   factory GlassOptics.lens({required double press, required bool dark}) {
     final pc = press.clamp(0.0, 1.0);
     return GlassOptics(
-      bevel: glassLerp(50.4, 62.0, pc),
-      refract: glassLerp(14.0, 37.0, pc),
-      dispersion: 0.12 * pc,
-      magnify: 0.14 * pc,
+      bevel: glassLerp(58.0, 82.0, pc),
+      refract: glassLerp(22.0, 54.0, pc),
+      dispersion: glassLerp(0.10, 0.28, pc),
+      magnify: glassLerp(0.06, 0.18, pc),
+      bendCurve: 1.45,
+      bendDepth: glassLerp(1.25, 1.60, pc),
       frostBlur: 0.0,
-      tintCover: dark ? 0.06 : 0.03,
-      saturation: glassLerp(1.05, 1.25, pc),
-      rim: 0.58 * glassLerp(0.35, 1.0, pc),
-      topRefl: 0.26 * pc,
-      inner: 0.09 * pc,
-      caustic: 0.08 * pc,
-      shadowOpacity: (dark ? 0.24 : 0.12) * glassLerp(0.4, 1.0, pc),
-      shadowSoftness: 34.0 * glassLerp(0.6, 1.0, pc),
-      shadowOffset: 22.0 * glassLerp(0.5, 1.0, pc),
+      tintCover: dark
+          ? glassLerp(0.10, 0.04, pc)
+          : glassLerp(0.09, 0.02, pc),
+      saturation: glassLerp(1.12, 1.34, pc),
+      rim: glassLerp(0.56, 0.78, pc),
+      topRefl: glassLerp(0.16, 0.30, pc),
+      inner: glassLerp(0.06, 0.11, pc),
+      caustic: glassLerp(0.05, 0.10, pc),
+      shadowOpacity: (dark ? 0.28 : 0.13) * glassLerp(0.55, 1.0, pc),
+      shadowSoftness: 32.0 * glassLerp(0.65, 1.0, pc),
+      shadowOffset: 16.0 * glassLerp(0.45, 1.0, pc),
       outlineColor: dark ? Colors.white : Colors.black,
-      outlineAlpha: dark ? 0.20 : 0.07,
-      outlineWidth: 0.75,
+      outlineAlpha: dark
+          ? glassLerp(0.24, 0.28, pc)
+          : glassLerp(0.10, 0.09, pc),
+      outlineWidth: 0.8,
     );
   }
 }
@@ -1213,6 +1226,7 @@ class GlassCard extends StatelessWidget {
   final Color? tintColor;
   final double borderRadius;
   final EdgeInsetsGeometry? padding;
+  final bool showShadow;
 
   const GlassCard({
     super.key,
@@ -1221,6 +1235,7 @@ class GlassCard extends StatelessWidget {
     this.tintColor,
     this.borderRadius = 28.0,
     this.padding,
+    this.showShadow = true,
   });
 
   @override
@@ -1229,10 +1244,13 @@ class GlassCard extends StatelessWidget {
     final body = padding != null ? Padding(padding: padding!, child: child) : child;
     return GlassSurface(
       material: material,
-      optics: GlassOptics.card(dark: dark),
+      optics: GlassOptics.card(dark: dark, showShadow: showShadow),
       tintColor:
           tintColor ?? (dark ? const Color(0xFF282828) : Colors.white),
       borderRadius: borderRadius,
+      canvasOverflow: showShadow
+          ? const EdgeInsets.fromLTRB(18, 16, 18, 30)
+          : const EdgeInsets.all(4),
       child: body,
     );
   }

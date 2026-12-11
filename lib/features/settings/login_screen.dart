@@ -142,6 +142,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: GlassCard(
               borderRadius: 28,
               padding: const EdgeInsets.all(24),
+              showShadow: false,
               child: Form(
                 key: _formKey,
                 child: Column(

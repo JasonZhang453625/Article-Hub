@@ -185,7 +185,11 @@ class _GlassSearchFieldState extends State<GlassSearchField>
           final iconFocus = ((t - 0.35) / 0.55).clamp(0.0, 1.0);
           final iconScale = glassLerp(0.45, 1.0, iconFocus);
 
-          final optics = GlassOptics.input(dark: dark);
+          final optics = GlassOptics.input(
+            dark: dark,
+            shadowOffset: 7.0,
+            shadowSoftness: 24.0,
+          );
 
           return Listener(
             behavior: HitTestBehavior.translucent,
@@ -220,7 +224,7 @@ class _GlassSearchFieldState extends State<GlassSearchField>
               lightCenter: _light.lightLocal,
               lightRadius: _light.lightRadius,
               lightStrength: _light.lightStrength,
-              canvasOverflow: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              canvasOverflow: const EdgeInsets.fromLTRB(12, 8, 12, 14),
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,

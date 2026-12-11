@@ -38,8 +38,9 @@ class GlassBottomNavigation extends StatefulWidget {
 class _GlassBottomNavigationState extends State<GlassBottomNavigation>
     with SingleTickerProviderStateMixin {
   static const double _dockInset = 5.0;
-  static const double _travelW = 0.10;
-  static const double _travelH = 0.24;
+  // Exact swell ratios from `glass-lens.tsx` (`TRAVEL_W = 0.12`, `TRAVEL_H = 0.35`).
+  static const double _travelW = 0.12;
+  static const double _travelH = 0.35;
 
   late final Ticker _ticker;
   Duration? _lastTick;
@@ -151,8 +152,9 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
     final spring = dragging ? GlassSprings.drag : GlassSprings.slide;
     final xMoving = _x.step(goalX, spring, dt);
 
-    // Stay clear glass while pressed, dragged, or >6% of a slot away from goal.
-    final traveling = !dragging && (_x.x - goalX).abs() > _lastSlotWidth * 0.06;
+    // Stay open in full crystal-clear magnifying glass while pressed, dragged,
+    // or >4% of a slot away from the destination.
+    final traveling = !dragging && (_x.x - goalX).abs() > _lastSlotWidth * 0.04;
     if (_wasTraveling && !traveling && !_pressed && !dragging) {
       _arrivalLight.triggerBrief(Offset.zero, Size(_lastSlotWidth, 54.0));
     }
@@ -211,79 +213,92 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
       top: false,
       maintainBottomViewPadding: true,
       minimum: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-      child: GlassSurface(
-        material: GlassMaterial.clear,
-        optics: GlassOptics.dock(dark: dark),
-        tintColor: dark ? const Color(0xFF1B242E) : Colors.white,
-        borderRadius: 999.0,
-        restHeight: height,
-        canvasOverflow: const EdgeInsets.fromLTRB(16, 14, 16, 26),
-        child: SizedBox(
-          height: height,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final dockW = constraints.maxWidth;
-              final count = widget.destinations.length;
-              final innerW = math.max(1.0, dockW - _dockInset * 2);
-              final slotW = innerW / math.max(1, count);
-              final targetCenter = _centerForIndex(
-                widget.selectedIndex,
-                slotW,
-                count,
-                rtl,
-              );
+      child: SizedBox(
+        height: height,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final dockW = constraints.maxWidth;
+            final count = widget.destinations.length;
+            final innerW = math.max(1.0, dockW - _dockInset * 2);
+            final slotW = innerW / math.max(1, count);
+            final targetCenter = _centerForIndex(
+              widget.selectedIndex,
+              slotW,
+              count,
+              rtl,
+            );
 
-              if (!_initialized || (_lastDockWidth - dockW).abs() > 0.5) {
-                _lastDockWidth = dockW;
-                _lastSlotWidth = slotW;
-                if (!_initialized || reduceMotion || !_ticker.isActive) {
-                  _x.snap(targetCenter);
-                }
-                _initialized = true;
-              } else {
-                _lastDockWidth = dockW;
-                _lastSlotWidth = slotW;
+            if (!_initialized || (_lastDockWidth - dockW).abs() > 0.5) {
+              _lastDockWidth = dockW;
+              _lastSlotWidth = slotW;
+              if (!_initialized || reduceMotion || !_ticker.isActive) {
+                _x.snap(targetCenter);
               }
+              _initialized = true;
+            } else {
+              _lastDockWidth = dockW;
+              _lastSlotWidth = slotW;
+            }
 
-              final centerX = reduceMotion ? targetCenter : _x.x;
-              final p = reduceMotion ? 0.0 : _press.x.clamp(-0.12, 1.15);
-              final pc = p.clamp(0.0, 1.0);
-              final pillH = height - _dockInset * 2;
-              final restLeft = (centerX - slotW * 0.5)
-                  .clamp(
-                    _dockInset,
-                    math.max(_dockInset, dockW - _dockInset - slotW),
-                  )
-                  .toDouble();
+            final centerX = reduceMotion ? targetCenter : _x.x;
+            final p = reduceMotion ? 0.0 : _press.x.clamp(-0.12, 1.15);
+            final pc = p.clamp(0.0, 1.0);
+            final pillH = height - _dockInset * 2;
+            final restLeft = (centerX - slotW * 0.5)
+                .clamp(
+                  _dockInset,
+                  math.max(_dockInset, dockW - _dockInset - slotW),
+                )
+                .toDouble();
 
-              // Swelled traveling lens dimensions (exact `glass-lens.tsx` morph).
-              final lensW = slotW * (1.0 + _travelW * p);
-              final lensH = pillH * (1.0 + _travelH * p);
-              final lensLeft = centerX - lensW * 0.5;
-              final lensTop = (height - lensH) * 0.5;
-              final lensOpacity =
-                  reduceMotion ? 0.0 : glassSmoothstep(0.0, 0.65, pc);
-              final restOpacity = (1.0 - lensOpacity).clamp(0.0, 1.0);
-              final arrivalBoost =
-                  (_arrivalLight.glowAmount / 1.5).clamp(0.0, 1.0);
-              final showLens = !reduceMotion && lensOpacity > 0.01;
+            // Swelled traveling lens dimensions (exact `glass-lens.tsx` morph).
+            final lensW = slotW * (1.0 + _travelW * p);
+            final lensH = pillH * (1.0 + _travelH * p);
+            final lensLeft = reduceMotion ? restLeft : centerX - lensW * 0.5;
+            final lensTop = reduceMotion ? _dockInset : (height - lensH) * 0.5;
 
-              final itemsRow = Row(
-                children: [
-                  for (var i = 0; i < count; i++)
-                    Expanded(
-                      child: _GlassNavItem(
-                        destination: widget.destinations[i],
-                        selected: i == widget.selectedIndex,
-                        selectedColor: selectedColor,
-                        unselectedColor: unselectedColor,
-                        onTap: () => widget.onDestinationSelected(i),
-                      ),
+            final itemsRow = Row(
+              children: [
+                for (var i = 0; i < count; i++)
+                  Expanded(
+                    child: _GlassNavItem(
+                      destination: widget.destinations[i],
+                      selected: i == widget.selectedIndex,
+                      selectedColor: selectedColor,
+                      unselectedColor: unselectedColor,
+                      onTap: () => widget.onDestinationSelected(i),
                     ),
-                ],
-              );
+                  ),
+              ],
+            );
 
-              return GestureDetector(
+            return Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: reduceMotion
+                  ? null
+                  : (_) {
+                      _pressed = true;
+                      _wake();
+                      setState(() {});
+                    },
+              onPointerUp: reduceMotion
+                  ? null
+                  : (_) {
+                      if (_dragX == null) {
+                        _pressed = false;
+                        _wake();
+                        setState(() {});
+                      }
+                    },
+              onPointerCancel: reduceMotion
+                  ? null
+                  : (_) {
+                      _pressed = false;
+                      _dragX = null;
+                      _wake();
+                      setState(() {});
+                    },
+              child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onHorizontalDragStart: reduceMotion
                     ? null
@@ -312,97 +327,106 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                       },
                 child: GlassBackdropGroup(
                   forceCapture: true,
+                  pixelRatio: 1.75,
                   child: Stack(
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: [
-                      // Layer 1: Crisp resting selection pill behind icons (carries arrival glow).
+                      // Layer 0: Unclipped soft drop shadow for the floating dock.
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: dark ? 0.34 : 0.12,
+                                  ),
+                                  blurRadius: 28,
+                                  offset: const Offset(0, 10),
+                                ),
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: dark ? 0.16 : 0.05,
+                                  ),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Layer 1: Outer frosted dock (refracting the live page
+                      // behind it) + destination icons & labels, captured at
+                      // 2.5x resolution so the floating lens refracts and
+                      // magnifies both the dock colors and crisp tab labels.
+                      Positioned.fill(
+                        child: GlassBackdropSource(
+                          key: const ValueKey('glass-navigation-labels'),
+                          repaintToken: Object.hash(
+                            widget.selectedIndex,
+                            count,
+                            dark,
+                          ),
+                          child: GlassSurface(
+                            material: GlassMaterial.clear,
+                            optics: GlassOptics.dock(
+                              dark: dark,
+                              showShadow: false,
+                            ),
+                            tintColor: dark
+                                ? const Color(0xFF1B242E)
+                                : Colors.white,
+                            borderRadius: 999.0,
+                            restHeight: height,
+                            canvasOverflow: EdgeInsets.zero,
+                            child: itemsRow,
+                          ),
+                        ),
+                      ),
+                      // Layer 2: Always-live refracting Liquid Glass lens pill
+                      // over the active tab. At rest it sits cleanly over the
+                      // selected tab with subtle bevel refraction & specular
+                      // rim; on press, drag, or switch it swells (+12% W,
+                      // +35% H) into full crystal-clear magnifying glass.
                       Positioned(
                         key: GlassBottomNavigation.selectionKey,
-                        left: restLeft,
-                        top: _dockInset,
-                        width: slotW,
-                        height: pillH,
+                        left: lensLeft,
+                        top: lensTop,
+                        width: reduceMotion ? slotW : lensW,
+                        height: reduceMotion ? pillH : lensH,
                         child: IgnorePointer(
-                          child: Opacity(
-                            opacity: restOpacity,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color.lerp(
-                                  restingPillColor,
-                                  Colors.white,
-                                  arrivalBoost * (dark ? 0.14 : 0.25),
-                                ),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: dark
-                                      ? Colors.white.withValues(
-                                          alpha: 0.14 + arrivalBoost * 0.18,
-                                        )
-                                      : Colors.black.withValues(alpha: 0.05),
-                                  width: 0.75,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                      alpha: dark ? 0.28 : 0.08,
-                                    ),
-                                    blurRadius: 10 + arrivalBoost * 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
+                          child: GlassSurface(
+                            material: GlassMaterial.clear,
+                            optics: GlassOptics.lens(press: pc, dark: dark),
+                            tintColor: restingPillColor,
+                            surfaceColor: dark
+                                ? const Color(0xFF1B242E)
+                                : const Color(0xFFF3F6F9),
+                            borderRadius: 999.0,
+                            restHeight: pillH,
+                            glowCenter: _arrivalLight.glowLocal,
+                            glowRadius: _arrivalLight.glowRadius,
+                            glowAmount: _arrivalLight.glowAmount,
+                            preferBackdropSnapshot: true,
+                            canvasOverflow: const EdgeInsets.fromLTRB(
+                              16,
+                              14,
+                              16,
+                              24,
                             ),
+                            child: const SizedBox.expand(),
                           ),
                         ),
                       ),
-                      // Layer 2: Destination icons & labels (captured so the traveling lens bends & magnifies them).
-                      GlassBackdropSource(
-                        key: const ValueKey('glass-navigation-labels'),
-                        repaintToken: Object.hash(
-                          widget.selectedIndex,
-                          count,
-                          dark,
-                        ),
-                        child: itemsRow,
-                      ),
-                      // Layer 3: Crystal-clear magnifying Liquid Glass traveling lens.
-                      if (showLens)
-                        Positioned(
-                          left: lensLeft,
-                          top: lensTop,
-                          width: lensW,
-                          height: lensH,
-                          child: IgnorePointer(
-                            child: Opacity(
-                              opacity: lensOpacity,
-                              child: GlassSurface(
-                                material: GlassMaterial.clear,
-                                optics: GlassOptics.lens(press: pc, dark: dark),
-                                tintColor: restingPillColor,
-                                surfaceColor: dark
-                                    ? const Color(0xFF1F2A35)
-                                    : Colors.white,
-                                borderRadius: 999.0,
-                                restHeight: pillH,
-                                preferBackdropSnapshot: true,
-                                canvasOverflow: const EdgeInsets.fromLTRB(
-                                  16,
-                                  14,
-                                  16,
-                                  24,
-                                ),
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

@@ -55,6 +55,7 @@ class OtherScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   GlassCard(
                     padding: const EdgeInsets.all(16),
+                    showShadow: false,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -137,6 +138,7 @@ class OtherScreen extends ConsumerWidget {
                       horizontal: 18,
                       vertical: 8,
                     ),
+                    showShadow: false,
                     child: GlassSwitchTile(
                       title: Text(
                         s.detectClipboard,

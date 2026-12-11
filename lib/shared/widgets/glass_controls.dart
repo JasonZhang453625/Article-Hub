@@ -339,6 +339,7 @@ class _GlassTabsState<T> extends State<GlassTabs<T>>
                     },
               child: GlassBackdropGroup(
                 forceCapture: true,
+                pixelRatio: 2.5,
                 child: Stack(
                   clipBehavior: Clip.none,
                   alignment: Alignment.center,

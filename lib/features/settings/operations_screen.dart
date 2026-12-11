@@ -184,6 +184,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                   GlassCard(
                     borderRadius: 24,
                     padding: const EdgeInsets.all(16),
+                    showShadow: false,
                     child: SizedBox(
                       width: double.infinity,
                       child: Column(
@@ -224,6 +225,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                   GlassCard(
                     borderRadius: 24,
                     padding: const EdgeInsets.all(16),
+                    showShadow: false,
                     child: SizedBox(
                       width: double.infinity,
                       child: Column(
@@ -335,6 +337,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                   GlassCard(
                     borderRadius: 24,
                     padding: const EdgeInsets.all(16),
+                    showShadow: false,
                     child: SizedBox(
                       width: double.infinity,
                       child: Column(
@@ -450,6 +453,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                   GlassCard(
                     borderRadius: 24,
                     padding: const EdgeInsets.all(16),
+                    showShadow: false,
                     child: SizedBox(
                       width: double.infinity,
                       child: Column(

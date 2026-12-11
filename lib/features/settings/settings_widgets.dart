@@ -159,6 +159,7 @@ class _NavTileState extends State<NavTile> {
           child: GlassCard(
             borderRadius: 24,
             padding: const EdgeInsets.all(16),
+            showShadow: false,
             child: Row(
               children: [
                 Container(

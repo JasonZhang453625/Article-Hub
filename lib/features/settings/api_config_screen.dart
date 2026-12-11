@@ -225,6 +225,7 @@ class _ApiConfigScreenState extends ConsumerState<ApiConfigScreen> {
             children: [
               GlassCard(
                 borderRadius: 24,
+                showShadow: false,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 8,
@@ -507,6 +508,7 @@ class _ApiCard extends StatelessWidget {
     return GlassCard(
       borderRadius: 24,
       padding: const EdgeInsets.all(16),
+      showShadow: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -594,6 +596,7 @@ class _HostedModelCard extends StatelessWidget {
     return GlassCard(
       borderRadius: 24,
       padding: const EdgeInsets.all(16),
+      showShadow: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -27,22 +28,33 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   bool _redirected = false;
-  DateTime? _lastKnowledgeTap;
+  bool _knowledgeTapArmed = false;
+  Timer? _knowledgeTapTimer;
 
   static const _doubleTapWindow = Duration(milliseconds: 360);
+
+  @override
+  void dispose() {
+    _knowledgeTapTimer?.cancel();
+    super.dispose();
+  }
 
   void _handleMobileDestinationSelected({
     required int branchIndex,
     required int currentBranchIndex,
   }) {
-    final now = DateTime.now();
     final isKnowledgeTap = branchIndex == 1;
-    final isDoubleTap =
-        isKnowledgeTap &&
-        _lastKnowledgeTap != null &&
-        now.difference(_lastKnowledgeTap!) <= _doubleTapWindow;
+    final isDoubleTap = isKnowledgeTap && _knowledgeTapArmed;
 
-    _lastKnowledgeTap = isKnowledgeTap ? now : null;
+    _knowledgeTapTimer?.cancel();
+    if (isKnowledgeTap && !isDoubleTap) {
+      _knowledgeTapArmed = true;
+      _knowledgeTapTimer = Timer(_doubleTapWindow, () {
+        _knowledgeTapArmed = false;
+      });
+    } else {
+      _knowledgeTapArmed = false;
+    }
     widget.navigationShell.goBranch(
       branchIndex,
       initialLocation: branchIndex == currentBranchIndex,

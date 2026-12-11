@@ -48,6 +48,7 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
                     const SizedBox(height: 8),
                     GlassCard(
                       padding: const EdgeInsets.all(16),
+                      showShadow: false,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -110,6 +111,7 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
                     const SizedBox(height: 8),
                     GlassCard(
                       padding: const EdgeInsets.all(16),
+                      showShadow: false,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -273,6 +275,7 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
                         horizontal: 18,
                         vertical: 16,
                       ),
+                      showShadow: false,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

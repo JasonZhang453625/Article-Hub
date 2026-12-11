@@ -84,6 +84,7 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
     return GlassCard(
       borderRadius: 22,
       padding: const EdgeInsets.all(16),
+      showShadow: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

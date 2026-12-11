@@ -57,6 +57,7 @@ class SourcePlatformsScreen extends ConsumerWidget {
               child: GlassCard(
                 borderRadius: 24,
                 padding: const EdgeInsets.all(16),
+                showShadow: false,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -166,6 +167,7 @@ class _SourcePlatformSettingRow extends StatelessWidget {
     return GlassCard(
       borderRadius: 18,
       padding: const EdgeInsets.symmetric(vertical: 8),
+      showShadow: false,
       child: Row(
         children: [
           const SizedBox(width: 10),
