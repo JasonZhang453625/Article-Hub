@@ -12,7 +12,6 @@ import '../../config/routes.dart';
 import '../../data/models/chat_message_record.dart';
 import '../../data/models/passage.dart';
 import '../../data/models/source_platform.dart';
-import '../../data/services/ai_service.dart';
 import '../../data/services/agent_client_tool_store.dart';
 import '../../data/services/chat_attachment_pipeline.dart';
 import '../../data/services/chat_attachment_service.dart';
@@ -34,6 +33,7 @@ import '../../shared/utils/locale_strings.dart';
 import '../../shared/utils/snackbar_helpers.dart';
 import '../../shared/widgets/agent_client_tool_host.dart';
 import '../../shared/widgets/glass_backdrop.dart';
+import '../../shared/widgets/glass_menu.dart';
 import '../../shared/widgets/glass_surface.dart';
 import 'chat_message.dart';
 import 'chat_bubble.dart';
@@ -180,6 +180,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool _keyboardWasOpen = false;
   String? _historyTransitionThreadId;
   final List<ChatAttachmentDraft> _attachmentDrafts = [];
+  bool _pickingAttachments = false;
 
   /// Whether the jump-to-bottom button should be visible: true when the
   /// list has content below the viewport, false when already at the bottom.
@@ -199,6 +200,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Timer? _pendingServerRunResumeRetryTimer;
   final Set<String> _liveServerRunIds = <String>{};
   Future<void>? _hostedCapabilitiesRefresh;
+  final GlobalKey _toolsAnchorKey = GlobalKey();
+  final GlobalKey _settingsAnchorKey = GlobalKey();
 
   @override
   void initState() {
@@ -236,6 +239,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _pickAttachments({required bool images}) async {
+    if (_pickingAttachments) return;
+    _pickingAttachments = true;
+    try {
+      await _pickAttachmentsOnce(images: images);
+    } finally {
+      _pickingAttachments = false;
+    }
+  }
+
+  Future<void> _pickAttachmentsOnce({required bool images}) async {
+    if (images &&
+        !ref.read(chatModelSupportsImageInputProvider) &&
+        ref.read(hostedAiEnabledProvider)) {
+      await _refreshHostedCapabilities(forceNetwork: true);
+      if (!mounted) return;
+    }
     if (images && !ref.read(chatModelSupportsImageInputProvider)) {
       showAppSnackBar(
         context,
@@ -244,7 +263,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     final service = ref.read(chatAttachmentServiceProvider);
-    final usesHostedAgent = ref.read(hostedAgentServiceProvider) != null;
+    final hostedAgent = ref.read(hostedAgentServiceProvider);
+    final usesHostedAgent = hostedAgent != null;
     final agentImageCapabilities = images && usesHostedAgent
         ? ref.read(hostedAgentImageInputCapabilitiesProvider)
         : null;
@@ -285,7 +305,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       return;
     }
-    if (images && remainingImageBytes <= 0) {
+    if ((images ? remainingImageBytes : globalRemainingBytes) <= 0) {
       showAppSnackBar(
         context,
         message: usesHostedAgent
@@ -294,9 +314,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       return;
     }
+    final allowedImages = agentImageCapabilities == null
+        ? chatImageExtensions
+        : chatImageExtensionsForMimeTypes(
+            agentImageCapabilities.mimeTypes.intersection(
+              hostedAgentImageMimeTypes,
+            ),
+          );
+    if (images && allowedImages.isEmpty) {
+      showAppSnackBar(
+        context,
+        message: ref.read(stringsProvider).chatAttachmentUnsupported,
+      );
+      return;
+    }
     try {
       final picked = images
           ? await service.pickImages(
+              extensions: allowedImages,
               remainingSlots: remainingSlots,
               remainingBytes: remainingImageBytes,
               maxFileBytes: agentImageCapabilities == null
@@ -307,6 +342,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
             )
           : await service.pickFiles(
+              extensions: chatFileExtensions.difference(
+                {
+                  'docx',
+                  'xlsx',
+                }.difference(hostedAgent?.officeFileExtensions ?? const {}),
+              ),
               remainingSlots: remainingSlots,
               remainingBytes: globalRemainingBytes,
             );
@@ -315,6 +356,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         return;
       }
       if (picked.isNotEmpty) {
+        try {
+          if (hostedAgent != null) {
+            _validateHostedFiles(hostedAgent, [
+              ..._attachmentDrafts,
+              ...picked,
+            ]);
+          }
+        } catch (_) {
+          await service.discardDrafts(picked);
+          rethrow;
+        }
         setState(() => _attachmentDrafts.addAll(picked));
       }
     } catch (error) {
@@ -327,6 +379,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           hostedImages: images && usesHostedAgent,
         ),
       );
+    }
+  }
+
+  void _validateHostedFiles(
+    HostedAgentService agent,
+    List<ChatAttachmentDraft> drafts,
+  ) {
+    var textCount = 0;
+    var officeCount = 0;
+    var officeBytes = 0;
+    for (final draft in drafts) {
+      final file = draft.attachment;
+      if (file.isImage) continue;
+      final extension = file.officeExtension;
+      if (extension != null &&
+          !file.isPdf &&
+          !agent.officeFileExtensions.contains(extension)) {
+        throw ChatAttachmentException(
+          'chat_model_no_office_input',
+          fileName: file.originalFileName,
+        );
+      }
+      if (!agent.officeFileExtensions.contains(extension)) {
+        textCount++;
+        continue;
+      }
+      officeCount++;
+      if (file.byteLength > agent.maxFileBytes) {
+        throw ChatAttachmentException(
+          'hosted_file_limit',
+          fileName: file.originalFileName,
+        );
+      }
+      officeBytes += file.byteLength;
+    }
+    if (textCount > agent.maxAttachments ||
+        officeCount > agent.maxFiles ||
+        officeBytes > agent.maxTotalFileBytes) {
+      throw const ChatAttachmentException('hosted_file_limit');
     }
   }
 
@@ -400,6 +491,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final drafts = List<ChatAttachmentDraft>.of(_attachmentDrafts);
     if (typedQuery.isEmpty && drafts.isEmpty ||
         _loading ||
+        _pickingAttachments ||
         _resumingServerRuns) {
       return;
     }
@@ -411,6 +503,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final hostedAgent = ref.read(hostedAgentServiceProvider);
     final hostedImages =
         hostedAgent != null && drafts.any((draft) => draft.attachment.isImage);
+    if (hostedAgent != null) {
+      try {
+        _validateHostedFiles(hostedAgent, drafts);
+      } catch (error) {
+        showAppSnackBar(context, message: _localizedAttachmentError(s, error));
+        return;
+      }
+    }
     if (hostedImages) {
       final capabilities = ref.read(hostedAgentImageInputCapabilitiesProvider);
       try {
@@ -683,7 +783,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               useNativeImageInput: ref.read(
                 chatModelSupportsImageInputProvider,
               ),
-              useNativeOfficeInput: usesHostedAgent,
+              nativeOfficeExtensions:
+                  hostedAgentForCreate?.officeFileExtensions ?? const {},
               maxNativeImages: agentImageCapabilities != null
                   ? math.min(
                       agentImageCapabilities.maxImages,
@@ -984,7 +1085,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             activeSettings.languageIndex,
           ),
           webSearch: ref.read(chatWebSearchEnabledProvider),
-          thinkingLevel: ref.read(chatThinkingLevelProvider),
           attachmentContext: preparedAttachments.textContext,
           textAttachments: preparedAttachments.textInputs,
           imageInputs: preparedAttachments.imageInputs,
@@ -1696,6 +1796,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  Rect? _anchorRectFor(GlobalKey anchorKey, NavigatorState navigator) {
+    final box = anchorKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlayBox =
+        navigator.overlay?.context.findRenderObject() as RenderBox?;
+    if (box == null || overlayBox == null || !box.attached) return null;
+    return box.localToGlobal(Offset.zero, ancestor: overlayBox) & box.size;
+  }
+
   Future<void> _showChatTools() async {
     final restoreInputFocus = _inputFocusNode.hasFocus;
     if (restoreInputFocus) {
@@ -1709,54 +1817,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final navigator = Navigator.of(context, rootNavigator: true);
     final localizations = MaterialLocalizations.of(context);
-    final route = ModalBottomSheetRoute<_ChatToolAction>(
+    final anchorRect = _anchorRectFor(_toolsAnchorKey, navigator);
+    final route = GlassMenuRoute<_ChatToolAction>(
+      anchorRect: anchorRect,
+      side: GlassMenuSide.top,
+      align: GlassMenuAlign.start,
+      sideOffset: 10,
+      minWidth: 196,
+      maxWidth: 248,
       capturedThemes: InheritedTheme.capture(
         from: context,
         to: navigator.context,
       ),
-      backgroundColor: Colors.transparent,
-      modalBarrierColor: Colors.black54,
       barrierLabel: localizations.scrimLabel,
-      barrierOnTapHint: localizations.scrimOnTapHint(
-        localizations.bottomSheetLabel,
-      ),
-      isScrollControlled: true,
       requestFocus: false,
       builder: (_) => Consumer(
         builder: (context, sheetRef, _) {
           final s = sheetRef.watch(stringsProvider);
-          final settings = sheetRef.watch(settingsProvider).valueOrNull;
-          final hosted = sheetRef.watch(hostedAiEnabledProvider);
-          final hostedCapabilities = hosted
-              ? sheetRef.watch(hostedAiCapabilitiesProvider)
-              : null;
           final hostedAgent = sheetRef.watch(hostedAgentServiceProvider);
 
-          final model = hosted
-              ? (settings?.hostedChatModel ?? '')
-              : (settings?.chatAiModel ?? '');
-          final baseUrl = hosted ? '' : (settings?.chatAiBaseUrl ?? '');
           return ChatToolsSheet(
             s: s,
-            webSearchEnabled: sheetRef.watch(chatWebSearchEnabledProvider),
-            webSearchAvailable: sheetRef.watch(webSearchConfiguredProvider),
-            webSearchLoading:
-                hosted && (hostedCapabilities?.isLoading ?? false),
-            webSearchUnavailableMessage: hosted
-                ? ((hostedCapabilities?.isLoading ?? false)
-                      ? s.chatHostedToolsLoading
-                      : s.chatHostedToolsUnavailable)
-                : null,
-            thinkingLevel: sheetRef.watch(chatThinkingLevelProvider),
-            thinkingAvailable: supportsDeepSeekThinking(
-              model: model,
-              baseUrl: baseUrl,
-            ),
-            onToggleWebSearch: (enabled) =>
-                sheetRef.read(chatWebSearchEnabledProvider.notifier).state =
-                    enabled,
-            onThinkingChanged: (level) =>
-                sheetRef.read(chatThinkingLevelProvider.notifier).state = level,
             onAddImage: () => Navigator.of(context).pop(_ChatToolAction.image),
             onAddFile: () => Navigator.of(context).pop(_ChatToolAction.file),
             onOpenSkills: hostedAgent == null
@@ -1815,45 +1896,61 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final settings = ref.read(settingsProvider).valueOrNull;
     if (settings == null) return;
     FocusScope.of(context).unfocus();
+    if (ref.read(hostedAiEnabledProvider) &&
+        ref.read(hostedAgentServiceProvider) == null) {
+      unawaited(_refreshHostedCapabilities(forceNetwork: true));
+    }
 
-    Navigator.of(context, rootNavigator: true).push(
-      PageRouteBuilder<void>(
-        opaque: false,
-        barrierColor: Colors.black54,
-        barrierDismissible: true,
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 240),
-        pageBuilder: (_, _, _) => ChatSettingsSheet(
-          s: ref.read(stringsProvider),
-          answerLength: settings.chatAnswerLengthIndex,
-          knowledgeSource: settings.chatKnowledgeSourceIndex,
-          onChanged: (answerLength, knowledgeSource) => ref
-              .read(settingsProvider.notifier)
-              .setChatPreferences(
-                answerLength: answerLength,
-                knowledgeSource: knowledgeSource,
-              ),
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final localizations = MaterialLocalizations.of(context);
+    final anchorRect = _anchorRectFor(_settingsAnchorKey, navigator);
+    navigator.push(
+      GlassMenuRoute<void>(
+        anchorRect: anchorRect,
+        side: GlassMenuSide.bottom,
+        align: GlassMenuAlign.end,
+        sideOffset: 8,
+        minWidth: 236,
+        maxWidth: 296,
+        capturedThemes: InheritedTheme.capture(
+          from: context,
+          to: navigator.context,
         ),
-        transitionsBuilder: (_, animation, _, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return AnimatedBuilder(
-            animation: curved,
-            builder: (context, _) => Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionalTranslation(
-                // The sheet itself is half the viewport tall, so moving the
-                // full route by half a viewport keeps the entry motion flush
-                // with the bottom edge instead of starting a screen away.
-                translation: Offset(0, 0.5 * (1 - curved.value)),
-                child: child,
-              ),
-            ),
-          );
-        },
+        barrierLabel: localizations.scrimLabel,
+        requestFocus: false,
+        builder: (_) => Consumer(
+          builder: (context, sheetRef, _) {
+            final s = sheetRef.watch(stringsProvider);
+            final liveSettings =
+                sheetRef.watch(settingsProvider).valueOrNull ?? settings;
+            final hosted = sheetRef.watch(hostedAiEnabledProvider);
+            final isLoading =
+                hosted &&
+                sheetRef.watch(hostedAiCapabilitiesProvider).isLoading;
+            return ChatSettingsSheet(
+              s: s,
+              answerLength: liveSettings.chatAnswerLengthIndex,
+              knowledgeSource: liveSettings.chatKnowledgeSourceIndex,
+              webSearchEnabled: sheetRef.watch(chatWebSearchEnabledProvider),
+              webSearchAvailable: sheetRef.watch(webSearchConfiguredProvider),
+              webSearchLoading: isLoading,
+              webSearchUnavailableMessage: hosted
+                  ? (isLoading
+                        ? s.chatHostedToolsLoading
+                        : s.chatHostedToolsUnavailable)
+                  : null,
+              onToggleWebSearch: (enabled) =>
+                  sheetRef.read(chatWebSearchEnabledProvider.notifier).state =
+                      enabled,
+              onChanged: (answerLength, knowledgeSource) => sheetRef
+                  .read(settingsProvider.notifier)
+                  .setChatPreferences(
+                    answerLength: answerLength,
+                    knowledgeSource: knowledgeSource,
+                  ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -2208,6 +2305,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         ? () => unawaited(_stopGeneration())
                         : null,
                     onOpenTools: _showChatTools,
+                    toolsAnchorKey: _toolsAnchorKey,
                     topAccessory: Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: AnimatedOpacity(
@@ -2228,57 +2326,67 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                   ),
                 ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: topInset + 88,
-                child: _ChatTopFade(brightness: brightness),
-              ),
-              Positioned(
-                top: topInset + 8,
-                left: 0,
-                right: 0,
-                child: Padding(
-                  // Match ChatInputBar so each top button shares a vertical
-                  // centerline with the tool/send button below, including when
-                  // the content row reaches its 760px desktop width cap.
-                  padding: const EdgeInsets.only(left: 16, right: 8),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 760),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Builder(
-                            builder: (drawerContext) => _ChatTopButton(
-                              surfaceKey: const ValueKey(
-                                'chat-sidebar-surface',
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: topInset + 88,
+                  child: _ChatTopFade(brightness: brightness),
+                ),
+                Positioned(
+                  top: topInset + 8,
+                  left: 0,
+                  right: 0,
+                  child: Padding(
+                    // Match ChatInputBar so each top button shares a vertical
+                    // centerline with the tool/send button below, including when
+                    // the content row reaches its 760px desktop width cap.
+                    padding: const EdgeInsets.only(left: 16, right: 8),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Builder(
+                              builder: (drawerContext) => _ChatTopButton(
+                                surfaceKey: const ValueKey(
+                                  'chat-sidebar-surface',
+                                ),
+                                buttonKey: const ValueKey(
+                                  'chat-sidebar-button',
+                                ),
+                                icon: Icons.menu_rounded,
+                                tooltip: s.chatHistory,
+                                onPressed: drawerEnabled
+                                    ? () => Scaffold.of(
+                                        drawerContext,
+                                      ).openDrawer()
+                                    : null,
                               ),
-                              buttonKey: const ValueKey('chat-sidebar-button'),
-                              icon: Icons.menu_rounded,
-                              tooltip: s.chatHistory,
-                              onPressed: drawerEnabled
-                                  ? () =>
-                                        Scaffold.of(drawerContext).openDrawer()
-                                  : null,
                             ),
-                          ),
-                          _ChatTopButton(
-                            surfaceKey: const ValueKey('chat-settings-surface'),
-                            buttonKey: const ValueKey('chat-settings-button'),
-                            icon: Icons.tune_rounded,
-                            tooltip: s.chatSettings,
-                            onPressed: _showChatSettings,
-                          ),
-                        ],
+                            KeyedSubtree(
+                              key: _settingsAnchorKey,
+                              child: _ChatTopButton(
+                                surfaceKey: const ValueKey(
+                                  'chat-settings-surface',
+                                ),
+                                buttonKey: const ValueKey(
+                                  'chat-settings-button',
+                                ),
+                                icon: Icons.tune_rounded,
+                                tooltip: s.chatSettings,
+                                onPressed: _showChatSettings,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2302,6 +2410,7 @@ String _localizedAttachmentError(
     'unsupported_type' => s.chatAttachmentUnsupported,
     'chat_model_no_image_input' => s.chatAttachmentVisionRequired,
     'chat_model_no_office_input' => s.chatAttachmentUnsupported,
+    'hosted_file_limit' => s.chatHostedFileLimit,
     'pdf_no_text' => s.chatAttachmentPdfNoText,
     _ => s.chatAttachmentReadFailed,
   };

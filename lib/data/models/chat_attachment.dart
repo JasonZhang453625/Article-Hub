@@ -49,6 +49,19 @@ class ChatAttachment {
 
   bool get isImage => kind == ChatAttachmentKind.image;
 
+  String? get officeExtension => isImage
+      ? null
+      : switch (mimeType) {
+          'application/pdf' => 'pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document' =>
+            'docx',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' =>
+            'xlsx',
+          _ => null,
+        };
+
+  bool get isPdf => officeExtension == 'pdf';
+
   Map<String, dynamic> toJson() {
     return {
       'schemaVersion': schemaVersion,

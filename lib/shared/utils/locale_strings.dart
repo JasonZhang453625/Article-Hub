@@ -351,15 +351,10 @@ class LocaleStrings {
   final String chatAgentImageTooMany;
   final String chatAgentImageTooLarge;
   final String chatAttachmentUnsupported;
+  final String chatHostedFileLimit;
   final String chatAttachmentReadFailed;
   final String chatAttachmentVisionRequired;
   final String chatAttachmentPdfNoText;
-  final String chatThinkingStrength;
-  final String chatThinkingNone;
-  final String chatThinkingLow;
-  final String chatThinkingMedium;
-  final String chatThinkingMax;
-  final String chatThinkingDeepSeekOnly;
   final String chatToolCalling;
   final String chatToolSearching;
   final String chatToolCompleted;
@@ -723,15 +718,10 @@ class LocaleStrings {
     required this.chatAgentImageTooMany,
     required this.chatAgentImageTooLarge,
     required this.chatAttachmentUnsupported,
+    required this.chatHostedFileLimit,
     required this.chatAttachmentReadFailed,
     required this.chatAttachmentVisionRequired,
     required this.chatAttachmentPdfNoText,
-    required this.chatThinkingStrength,
-    required this.chatThinkingNone,
-    required this.chatThinkingLow,
-    required this.chatThinkingMedium,
-    required this.chatThinkingMax,
-    required this.chatThinkingDeepSeekOnly,
     required this.chatToolCalling,
     required this.chatToolSearching,
     required this.chatToolCompleted,
@@ -1153,18 +1143,12 @@ class LocaleStrings {
     chatAgentImageTooLarge:
         'Each Agent image must be at most 5 MiB, and all images at most 12 MiB.',
     chatAttachmentUnsupported: 'This file type is not supported yet.',
+    chatHostedFileLimit: 'Use fewer or smaller files for hosted chat.',
     chatAttachmentReadFailed: 'The attachment could not be read.',
     chatAttachmentVisionRequired:
         'The current chat model cannot understand images. Switch to a vision-capable chat model first.',
     chatAttachmentPdfNoText:
         'This PDF has no usable text layer. Scanned PDF recognition is not supported yet.',
-    chatThinkingStrength: 'Thinking strength',
-    chatThinkingNone: 'None',
-    chatThinkingLow: 'Low',
-    chatThinkingMedium: 'High',
-    chatThinkingMax: 'Max',
-    chatThinkingDeepSeekOnly:
-        'Thinking strength is currently available for DeepSeek only.',
     chatToolCalling: 'Calling tool',
     chatToolSearching: 'Searching the web',
     chatToolCompleted: 'Tool completed',
@@ -1531,15 +1515,10 @@ class LocaleStrings {
     chatAgentImageTooMany: 'Memora Agent 每条消息最多支持 4 张图片。',
     chatAgentImageTooLarge: '每张图片最多 5 MiB，全部图片合计最多 12 MiB。',
     chatAttachmentUnsupported: '暂不支持这种文件类型。',
+    chatHostedFileLimit: '附件数量或大小超出托管聊天的限制，请减少附件或换用更小的文件。',
     chatAttachmentReadFailed: '无法读取这个附件。',
     chatAttachmentVisionRequired: '当前对话模型不支持识图，请先切换到支持图片的对话模型。',
     chatAttachmentPdfNoText: '这个 PDF 没有可提取的文字层，暂不支持扫描版 PDF 识别。',
-    chatThinkingStrength: '思考强度',
-    chatThinkingNone: '无',
-    chatThinkingLow: '低',
-    chatThinkingMedium: '高',
-    chatThinkingMax: 'Max',
-    chatThinkingDeepSeekOnly: '思考强度目前仅支持 DeepSeek 模型。',
     chatToolCalling: '正在调用工具',
     chatToolSearching: '正在联网搜索',
     chatToolCompleted: '工具调用完成',

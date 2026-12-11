@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:charset/charset.dart' show gbk, utf16;
 import 'package:cryptography/cryptography.dart';
 
 import '../models/ai_image_input.dart';
@@ -76,7 +77,7 @@ class ChatAttachmentPipeline {
   Future<PreparedChatAttachments> prepare({
     required List<ChatAttachment> attachments,
     required bool useNativeImageInput,
-    bool useNativeOfficeInput = false,
+    Set<String> nativeOfficeExtensions = const {},
     int maxNativeImages = maxChatAttachments,
     int maxNativeImageBytes = maxChatAttachmentBytes,
     int maxNativeImageTotalBytes = maxChatAttachmentTotalBytes,
@@ -88,11 +89,22 @@ class ChatAttachmentPipeline {
 
     final images = attachments.where((item) => item.isImage).toList();
     final files = attachments.where((item) => !item.isImage).toList();
-    final officeFiles = files.where(_isOfficeFile).toList();
-    final textFiles = files.where((item) => !_isOfficeFile(item)).toList();
-    if (officeFiles.isNotEmpty && !useNativeOfficeInput) {
-      throw const ChatAttachmentException('chat_model_no_office_input');
+    final officeFiles = <ChatAttachment>[];
+    for (final file in files) {
+      final extension = file.officeExtension;
+      if (extension == null) continue;
+      if (nativeOfficeExtensions.contains(extension)) {
+        officeFiles.add(file);
+      } else if (!file.isPdf) {
+        throw ChatAttachmentException(
+          'chat_model_no_office_input',
+          fileName: file.originalFileName,
+        );
+      }
     }
+    final textFiles = files
+        .where((item) => !officeFiles.contains(item))
+        .toList();
     if (images.isNotEmpty && !useNativeImageInput) {
       throw const ChatAttachmentException('chat_model_no_image_input');
     }
@@ -107,7 +119,8 @@ class ChatAttachmentPipeline {
     // Older builds could cache a separate vision model's description here.
     // Do not replay that fallback into a direct-to-chat-model request; rebuild
     // the file context and send the original image bytes instead.
-    final cached = cachedIncludesImageUnderstanding
+    final cached =
+        cachedIncludesImageUnderstanding || files.any((item) => item.isPdf)
         ? ''
         : cachedTextContext?.trim() ?? '';
     final sections = <String>[];
@@ -187,13 +200,6 @@ class ChatAttachmentPipeline {
     );
   }
 
-  static bool _isOfficeFile(ChatAttachment attachment) {
-    return attachment.mimeType ==
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-        attachment.mimeType ==
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  }
-
   Future<String> _extractFileText(ChatAttachment attachment) async {
     final resolved = await _resolve(attachment);
     if (resolved == null) {
@@ -204,7 +210,7 @@ class ChatAttachmentPipeline {
     }
 
     String content;
-    if (attachment.mimeType == 'application/pdf') {
+    if (attachment.isPdf) {
       try {
         await _verifiedBytes(attachment, resolved: resolved);
         content = await _pdf.extractText(resolved.path);
@@ -222,7 +228,7 @@ class ChatAttachmentPipeline {
       }
     } else {
       final bytes = await _verifiedBytes(attachment, resolved: resolved);
-      content = utf8.decode(bytes, allowMalformed: true).trim();
+      content = _decodeAttachmentText(bytes).trim();
       if (content.isEmpty) {
         throw ChatAttachmentException(
           'empty_file',
@@ -266,6 +272,23 @@ class ChatAttachmentPipeline {
       attachmentId: attachment.id,
       relativePath: attachment.localPath,
     );
+  }
+}
+
+String _decodeAttachmentText(Uint8List bytes) {
+  if (bytes.length >= 2 &&
+      ((bytes[0] == 0xff && bytes[1] == 0xfe) ||
+          (bytes[0] == 0xfe && bytes[1] == 0xff))) {
+    return utf16.decode(bytes);
+  }
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    try {
+      return gbk.decode(bytes);
+    } on FormatException {
+      return utf8.decode(bytes, allowMalformed: true);
+    }
   }
 }
 

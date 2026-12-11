@@ -14,7 +14,12 @@ bool chatModelSupportsImageInput(
   if (declared.isNotEmpty) {
     return declared.contains(normalized);
   }
-  if (normalized == 'mimo-v2.5' || normalized.endsWith('/mimo-v2.5')) {
+  if (const {
+    'mimo-v2.5',
+    'mimo-v2.6-flash',
+    'mimo-v2.6-pro',
+    'mimo-v2.6-pro-ultraspeed',
+  }.contains(normalized.split('/').last)) {
     return true;
   }
 

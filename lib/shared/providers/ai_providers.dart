@@ -81,7 +81,9 @@ final conversationFeedbackServiceProvider =
       return service;
     });
 
-final diagnosticReportServiceProvider = Provider<DiagnosticReportService>((ref) {
+final diagnosticReportServiceProvider = Provider<DiagnosticReportService>((
+  ref,
+) {
   final service = DiagnosticReportService(
     getSession: () => ref.read(currentSessionProvider),
     refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
@@ -262,15 +264,7 @@ final hostedAgentServiceProvider = Provider<HostedAgentService?>((ref) {
               maxHostedAgentImageTotalBytes,
             ),
     ),
-    maxBodyBytes: _lowerLimit(
-      chatRuns.maxBodyBytes,
-      imageCapabilities == null
-          ? maxHostedAgentBodyBytes
-          : _lowerLimit(
-              imageCapabilities.maxBodyBytes,
-              maxHostedAgentBodyBytes,
-            ),
-    ),
+    maxBodyBytes: _lowerLimit(chatRuns.maxBodyBytes, maxHostedChatBodyBytes),
     maxQuestionChars: _lowerLimit(
       chatRuns.maxQuestionChars,
       maxHostedChatQuestionCharacters,
@@ -317,6 +311,12 @@ final hostedAgentServiceProvider = Provider<HostedAgentService?>((ref) {
         ? hostedAgentImageMimeTypes
         : imageCapabilities.mimeTypes.intersection(hostedAgentImageMimeTypes),
     imageInputEnabled: imageCapabilities != null,
+    officeFileExtensions: hostedOfficeFileExtensions.where((extension) {
+      final tools = capabilities?.agentTools;
+      return tools == null ||
+          tools.contains('read_$extension') ||
+          tools.contains('search_$extension');
+    }).toSet(),
     onClientToolWake: ref.read(hostedAgentClientToolWakeProvider).emit,
   );
 });
@@ -672,10 +672,7 @@ final ragConversationServiceProvider = Provider<RagConversationService?>((ref) {
     agentCompletionError: hostedAgent == null
         ? null
         : () => hostedAgent.lastError,
-    configureThinking: (level) {
-      ai.thinkingLevel = level;
-      if (hostedAgent != null) hostedAgent.thinkingLevel = level;
-    },
+    configureThinking: (level) => ai.thinkingLevel = level,
     agentWebUrls: hostedAgent == null ? null : () => hostedAgent.lastWebUrls,
     agentRunId: hostedAgent == null ? null : () => hostedAgent.lastRunId,
     agentLocalSources: hostedAgent == null

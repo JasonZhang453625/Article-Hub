@@ -7,6 +7,9 @@ void main() {
     expect(chatModelSupportsImageInput('gpt-4o-mini'), isTrue);
     expect(chatModelSupportsImageInput('mimo-v2.5'), isTrue);
     expect(chatModelSupportsImageInput('mimo-v2.5-pro'), isFalse);
+    expect(chatModelSupportsImageInput('mimo-v2.6-flash'), isTrue);
+    expect(chatModelSupportsImageInput('xiaomi/mimo-v2.6-pro'), isTrue);
+    expect(chatModelSupportsImageInput('mimo-v2.6-pro-ultraspeed'), isTrue);
     expect(chatModelSupportsImageInput('deepseek-chat'), isFalse);
   });
 

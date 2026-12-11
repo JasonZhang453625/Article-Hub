@@ -73,6 +73,31 @@ void main() {
     },
   );
 
+  test(
+    'extracts text from GBK and UTF-16 files without replacement text',
+    () async {
+      final legacyCsv = await attachment(
+        id: 'gbk',
+        name: 'data.csv',
+        mimeType: 'text/csv',
+        kind: ChatAttachmentKind.file,
+        bytes: [0xbc, 0xc7, 0xd2, 0xe4],
+      );
+      final utf16Text = await attachment(
+        id: 'utf16',
+        name: 'note.txt',
+        mimeType: 'text/plain',
+        kind: ChatAttachmentKind.file,
+        bytes: [0xff, 0xfe, 0xb0, 0x8b, 0xc6, 0x5f],
+      );
+      final prepared = await ChatAttachmentPipeline(store: store).prepare(
+        attachments: [legacyCsv, utf16Text],
+        useNativeImageInput: false,
+      );
+      expect(prepared.textInputs.map((input) => input.text), ['记忆', '记忆']);
+    },
+  );
+
   test('rejects images when the selected chat model has no vision', () async {
     final pipeline = ChatAttachmentPipeline(store: store);
     final image = await attachment(
@@ -145,7 +170,7 @@ void main() {
       final prepared = await pipeline.prepare(
         attachments: [docx],
         useNativeImageInput: false,
-        useNativeOfficeInput: true,
+        nativeOfficeExtensions: const {'docx', 'xlsx'},
       );
       expect(prepared.textInputs, isEmpty);
       expect(prepared.fileInputs.single.name, 'brief.docx');
@@ -160,6 +185,26 @@ void main() {
       ]);
     },
   );
+
+  test('keeps the original PDF when the hosted Agent can read PDF', () async {
+    final pdf = await attachment(
+      id: 'pdf',
+      name: 'reference.pdf',
+      mimeType: 'application/pdf',
+      kind: ChatAttachmentKind.file,
+      bytes: utf8.encode('%PDF-1.7'),
+    );
+    final prepared = await ChatAttachmentPipeline(store: store).prepare(
+      attachments: [pdf],
+      cachedTextContext: 'Old text-only PDF extract',
+      useNativeImageInput: false,
+      nativeOfficeExtensions: const {'pdf'},
+    );
+    expect(prepared.fileInputs.single.name, 'reference.pdf');
+    expect(prepared.fileInputs.single.bytes, utf8.encode('%PDF-1.7'));
+    expect(prepared.textInputs, isEmpty);
+    expect(prepared.textContext, isEmpty);
+  });
 
   test(
     'enforces the hosted Agent image envelope before reading bytes',

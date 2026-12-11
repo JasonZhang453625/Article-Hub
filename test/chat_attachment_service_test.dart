@@ -83,6 +83,26 @@ void main() {
     );
   });
 
+  test('rejects a mislabeled image before writing the draft', () async {
+    final store = _FakeAttachmentStore();
+    final service = ChatAttachmentService(store: store);
+    final bytes = Uint8List.fromList(utf8.encode('Not a PNG'));
+
+    await expectLater(
+      service.importPickedFiles([
+        PlatformFile(name: 'broken.png', size: bytes.length, bytes: bytes),
+      ], kind: ChatAttachmentKind.image),
+      throwsA(
+        isA<ChatAttachmentException>().having(
+          (error) => error.code,
+          'code',
+          'unsupported_type',
+        ),
+      ),
+    );
+    expect(store.saved, isEmpty);
+  });
+
   test('ignores restored attachment metadata with an unsafe id', () {
     final restored = chatAttachmentsFromStored([
       {

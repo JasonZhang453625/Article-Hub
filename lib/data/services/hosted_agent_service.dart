@@ -8,14 +8,13 @@ import '../../shared/utils/skill_mentions.dart';
 import '../models/ai_image_input.dart';
 import '../models/ai_file_attachment_input.dart';
 import '../models/ai_text_attachment_input.dart';
-import '../models/ai_thinking_level.dart';
-import 'ai_service.dart';
+import 'ai_service.dart' show AiService;
 import 'auth_service.dart';
 
 const int maxHostedAgentImages = 4;
 const int maxHostedAgentImageBytes = 5 * 1024 * 1024;
 const int maxHostedAgentImageTotalBytes = 12 * 1024 * 1024;
-const int maxHostedAgentBodyBytes = 18 * 1024 * 1024;
+const int maxHostedChatBodyBytes = 36 * 1024 * 1024;
 const int maxHostedChatQuestionCharacters = 20000;
 const int maxHostedChatHistoryMessages = 20;
 const int maxHostedChatHistoryMessageCharacters = 8000;
@@ -25,6 +24,7 @@ const int maxHostedChatAttachmentIdCharacters = 128;
 const int maxHostedChatAttachmentNameCharacters = 256;
 const int maxHostedChatAttachmentTextCharacters = 100000;
 const int maxHostedChatAttachmentTotalCharacters = 200000;
+const hostedOfficeFileExtensions = {'pdf', 'docx', 'xlsx'};
 const int maxHostedAgentFiles = 4;
 const int maxHostedAgentFileBytes = 5 * 1024 * 1024;
 const int maxHostedAgentFileTotalBytes = 12 * 1024 * 1024;
@@ -746,6 +746,7 @@ class HostedAgentService {
   final int maxTotalFileBytes;
   final Set<String> allowedImageMimeTypes;
   final bool imageInputEnabled;
+  final Set<String> officeFileExtensions;
   final void Function(HostedAgentClientToolWake wake)? _onClientToolWake;
 
   String? lastError;
@@ -763,18 +764,16 @@ class HostedAgentService {
   bool _createCancelled = false;
   String? _boundOwnerUserId;
   String? _boundOwnerDeviceId;
-  AiThinkingLevel thinkingLevel;
 
   HostedAgentService({
     required AuthSession? Function() getSession,
     required Future<AuthSession?> Function() refreshSession,
     required this.model,
     this.timeout = AiService.defaultTimeout,
-    this.thinkingLevel = AiThinkingLevel.none,
     this.maxImages = maxHostedAgentImages,
     this.maxImageBytes = maxHostedAgentImageBytes,
     this.maxTotalImageBytes = maxHostedAgentImageTotalBytes,
-    this.maxBodyBytes = maxHostedAgentBodyBytes,
+    this.maxBodyBytes = maxHostedChatBodyBytes,
     this.maxQuestionChars = maxHostedChatQuestionCharacters,
     this.maxHistoryMessages = maxHostedChatHistoryMessages,
     this.maxHistoryMessageChars = maxHostedChatHistoryMessageCharacters,
@@ -789,6 +788,7 @@ class HostedAgentService {
     this.maxTotalFileBytes = maxHostedAgentFileTotalBytes,
     this.allowedImageMimeTypes = hostedAgentImageMimeTypes,
     this.imageInputEnabled = false,
+    this.officeFileExtensions = hostedOfficeFileExtensions,
     void Function(HostedAgentClientToolWake wake)? onClientToolWake,
   }) : _getSession = getSession,
        _refreshSession = refreshSession,
@@ -1236,16 +1236,6 @@ class HostedAgentService {
     return normalized;
   }
 
-  Map<String, String>? _chatThinkingPayload() {
-    if (!supportsDeepSeekThinking(model: model)) return null;
-    final effort = thinkingLevel.deepSeekReasoningEffort;
-    final payload = <String, String>{
-      'type': effort == null ? 'disabled' : 'enabled',
-    };
-    if (effort != null) payload['reasoning_effort'] = effort;
-    return payload;
-  }
-
   /// Compatibility wrapper for callers that have not adopted the typed v4
   /// signature yet. The client-authored system/user prompt is never sent.
   Stream<String> chatStream({
@@ -1403,10 +1393,11 @@ class HostedAgentService {
           .map((skill) => skill.name)
           .toList();
       if (mentions.isNotEmpty) {
-        normalizedSkills = _validatedSelectedSkills(mentions);
+        normalizedSkills = _validatedSelectedSkills(
+          {...?normalizedSkills, ...mentions}.toList(),
+        );
       }
     }
-    final thinking = _chatThinkingPayload();
     final requestBody = <String, dynamic>{
       'protocol_version': 4,
       'prompt_spec': 'memora.chat@2',
@@ -1433,7 +1424,6 @@ class HostedAgentService {
             .toList(growable: false),
     };
     if (normalizedSkills != null) requestBody['skills'] = normalizedSkills;
-    if (thinking != null) requestBody['thinking'] = thinking;
 
     Map<String, dynamic>? created;
     var refreshedCreateSession = false;

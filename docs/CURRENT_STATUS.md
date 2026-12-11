@@ -14,7 +14,8 @@
 | 对话 | BYOK RAG；Hosted durable run、SSE、恢复和设备工具；聊天记录有本地持久化 | `lib/data/services/rag_conversation_service.dart`、`lib/data/services/hosted_agent_service.dart` |
 | Hosted 协议 | 聊天请求 v4、memora.chat@2；模型、工具、Skills 与文件能力依赖 /ai/capabilities 校验 | `lib/data/services/hosted_ai_capabilities.dart` |
 | 本地导入 | TXT/MD/PDF 和图片入口已有；PDF 使用 pdfrx，Web 有限制，无文本 PDF 会提示失败 | `lib/features/add_passage/add_passage_screen.dart`、`lib/data/services/pdf_content_extractor.dart` |
-| 聊天附件 | 图片、PDF、Office 和文本文件处理路径已有；实际可用性取决于模式、模型及能力声明 | `lib/data/services/chat_attachment_service.dart`、`lib/data/services/chat_attachment_pipeline.dart` |
+| 聊天附件 | 支持视觉的聊天模型可接收原图。托管模式按后端工具能力读取 PDF、DOCX、XLSX，未启用托管 PDF 阅读时在设备端提取文字；文本文件在设备端提取 | `lib/data/services/chat_attachment_service.dart`、`lib/data/services/chat_attachment_pipeline.dart` |
+| 托管聊天思考 | Admin 按对话模型保存固定思考设置 | 后端 Admin 的对话供应商卡片 |
 | 同步 | 邮箱登录、outbox、sync v3、shadow、三方合并与冲突处理；索引仍在本地 | `lib/data/services/sync_service.dart` |
 | 备份 | Hive 手写适配器、JSON 备份恢复；完整备份含 provider Key | `lib/data/services/backup_service.dart` |
 | 交付 | CI 分析、全量测试、签名 APK、GitHub Release、国内下载激活、Landing 部署 | `.github/workflows/release.yml`、`tools/verify_release.dart` |

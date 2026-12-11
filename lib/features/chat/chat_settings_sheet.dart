@@ -1,13 +1,29 @@
 import 'package:flutter/material.dart';
-import '../../shared/utils/locale_strings.dart';
-import '../../shared/widgets/glass_controls.dart';
-import '../../shared/widgets/glass_surface.dart';
 
+import '../../shared/utils/locale_strings.dart';
+import '../../shared/widgets/glass_menu.dart';
+
+/// Liquid Glass Menu for chat settings (answer length, knowledge source, and
+/// web search toggle), matching `GlassMenu` in `liquidglass.onemorethink.dev/docs`.
 class ChatSettingsSheet extends StatefulWidget {
   final LocaleStrings s;
   final int answerLength;
   final int knowledgeSource;
   final Future<void> Function(int answerLength, int knowledgeSource) onChanged;
+
+  /// Whether the session-level Agent web-search tool is enabled.
+  final bool webSearchEnabled;
+
+  /// Whether the selected AI path exposes a web-search tool.
+  final bool webSearchAvailable;
+
+  /// Whether Hosted Agent capabilities are currently being refreshed.
+  final bool webSearchLoading;
+
+  /// Mode-specific explanation shown when web search is unavailable.
+  final String? webSearchUnavailableMessage;
+
+  final ValueChanged<bool>? onToggleWebSearch;
 
   const ChatSettingsSheet({
     super.key,
@@ -15,31 +31,21 @@ class ChatSettingsSheet extends StatefulWidget {
     required this.answerLength,
     required this.knowledgeSource,
     required this.onChanged,
+    this.webSearchEnabled = false,
+    this.webSearchAvailable = false,
+    this.webSearchLoading = false,
+    this.webSearchUnavailableMessage,
+    this.onToggleWebSearch,
   });
 
   @override
   State<ChatSettingsSheet> createState() => _ChatSettingsSheetState();
 }
 
-class _ChatSettingsSheetState extends State<ChatSettingsSheet>
-    with SingleTickerProviderStateMixin {
+class _ChatSettingsSheetState extends State<ChatSettingsSheet> {
   late int _answerLength;
   late int _knowledgeSource;
-  bool _applying = false;
-
-  /// Pixels the sheet has been dragged down. Lives in a plain field because
-  /// AnimationController values are clamped to [0, 1] and would truncate the
-  /// drag distance.
-  double _dragOffset = 0;
-
-  /// Drives the snap-back animation when a drag ends below the dismiss
-  /// threshold. Its value represents progress back to the resting position.
-  late final AnimationController _dragCtrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-  )..addListener(_onDragTick);
-
-  double _snapStartOffset = 0;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -49,199 +55,107 @@ class _ChatSettingsSheetState extends State<ChatSettingsSheet>
   }
 
   @override
-  void dispose() {
-    _dragCtrl.dispose();
-    super.dispose();
-  }
-
-  void _onDragTick() {
-    if (!mounted) return;
-    setState(() {
-      _dragOffset = _snapStartOffset * (1 - _dragCtrl.value);
-    });
-  }
-
-  void _onDragUpdate(DragUpdateDetails details) {
-    if (_applying) return;
-    final next = (_dragOffset + details.delta.dy).clamp(0.0, 1e9);
-    if (next != _dragOffset) {
-      setState(() => _dragOffset = next);
+  void didUpdateWidget(ChatSettingsSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_saving) {
+      if (oldWidget.answerLength != widget.answerLength) {
+        _answerLength = widget.answerLength;
+      }
+      if (oldWidget.knowledgeSource != widget.knowledgeSource) {
+        _knowledgeSource = widget.knowledgeSource;
+      }
     }
   }
 
-  void _onDragEnd(DragEndDetails details) {
-    if (_applying) return;
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final velocity = details.primaryVelocity ?? 0;
-    // Fast downward flick or dragged past 20% of the screen: dismiss.
-    // Otherwise spring back to the resting position.
-    if (velocity > 800 || _dragOffset > screenHeight * 0.2) {
-      Navigator.pop(context);
-    } else if (_dragOffset > 0) {
-      _snapStartOffset = _dragOffset;
-      _dragCtrl.forward(from: 0);
+  Future<void> _select({int? answerLength, int? knowledgeSource}) async {
+    final nextLength = answerLength ?? _answerLength;
+    final nextSource = knowledgeSource ?? _knowledgeSource;
+    if (nextLength == _answerLength && nextSource == _knowledgeSource) return;
+    setState(() {
+      _answerLength = nextLength;
+      _knowledgeSource = nextSource;
+      _saving = true;
+    });
+    try {
+      await widget.onChanged(nextLength, nextSource);
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
     final s = widget.s;
+    final colorScheme = Theme.of(context).colorScheme;
 
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: AnimatedBuilder(
-        animation: _dragCtrl,
-        builder: (context, child) => GestureDetector(
-          key: const ValueKey('chat-settings-sheet'),
-          // Only the sheet receives drags. Taps above it fall through to the
-          // route's dismissible barrier.
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragStart: (_) => _dragCtrl.stop(),
-          onVerticalDragUpdate: _onDragUpdate,
-          onVerticalDragEnd: _onDragEnd,
-          child: Transform.translate(
-            offset: Offset(0, _dragOffset),
-            child: SizedBox(
-              width: double.infinity,
-              height: MediaQuery.sizeOf(context).height * 0.5,
-              child: Material(
-                color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: SafeArea(
-                  top: false,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(24, 12, 24, 24 + bottom),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: GestureDetector(
-                            key: const ValueKey('chat-settings-handle'),
-                            behavior: HitTestBehavior.opaque,
-                            onVerticalDragStart: (_) => _dragCtrl.stop(),
-                            onVerticalDragUpdate: _onDragUpdate,
-                            onVerticalDragEnd: _onDragEnd,
-                            child: Container(
-                              width: 36,
-                              height: 4,
-                              margin: const EdgeInsets.only(bottom: 12),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.4),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Text(
-                          s.chatSettings,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          s.chatAnswerLength,
-                          style: theme.textTheme.labelLarge,
-                        ),
-                        const SizedBox(height: 10),
-                        GlassTabs<int>(
-                          value: _answerLength,
-                          semanticsLabel: s.chatAnswerLength,
-                          onChanged: (v) => setState(() => _answerLength = v),
-                          options: [
-                            GlassTabOption(
-                              value: 0,
-                              icon: Icons.short_text_rounded,
-                              label: s.chatShort,
-                            ),
-                            GlassTabOption(
-                              value: 1,
-                              icon: Icons.notes_rounded,
-                              label: s.chatDetailed,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          s.chatKnowledgeSource,
-                          style: theme.textTheme.labelLarge,
-                        ),
-                        const SizedBox(height: 10),
-                        GlassTabs<int>(
-                          value: _knowledgeSource,
-                          semanticsLabel: s.chatKnowledgeSource,
-                          onChanged: (v) =>
-                              setState(() => _knowledgeSource = v),
-                          options: [
-                            GlassTabOption(
-                              value: 0,
-                              icon: Icons.library_books_rounded,
-                              label: s.chatKnowledgeBaseOnly,
-                            ),
-                            GlassTabOption(
-                              value: 1,
-                              icon: Icons.public_rounded,
-                              label: s.chatKbPlusGeneral,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          child: GlassButton(
-                            dimension: 48,
-                            material: GlassMaterial.tinted,
-                            tintColor: theme.brightness == Brightness.dark
-                                ? const Color(0xFF00AEEF)
-                                : const Color(0xFF10273F),
-                            foregroundColor: Colors.white,
-                            onPressed: _applying
-                                ? null
-                                : () async {
-                                    setState(() => _applying = true);
-                                    try {
-                                      await widget.onChanged(
-                                        _answerLength,
-                                        _knowledgeSource,
-                                      );
-                                      if (!context.mounted) return;
-                                      Navigator.pop(context);
-                                    } finally {
-                                      if (mounted) {
-                                        setState(() => _applying = false);
-                                      }
-                                    }
-                                  },
-                            child: GlassSwap(
-                              child: _applying
-                                  ? const SizedBox(
-                                      key: ValueKey('chat-settings-applying'),
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(
-                                      s.chatApply,
-                                      key: const ValueKey('chat-settings-apply'),
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+    return GlassMenuSurface(
+      key: const ValueKey('chat-settings-sheet'),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GlassMenuLabel(s.chatAnswerLength),
+            GlassMenuRadioItem(
+              key: const ValueKey('chat-settings-length-short'),
+              icon: Icons.short_text_rounded,
+              label: s.chatShort,
+              selected: _answerLength == 0,
+              onTap: () => _select(answerLength: 0),
             ),
-          ),
+            GlassMenuRadioItem(
+              key: const ValueKey('chat-settings-length-detailed'),
+              icon: Icons.notes_rounded,
+              label: s.chatDetailed,
+              selected: _answerLength == 1,
+              onTap: () => _select(answerLength: 1),
+            ),
+            const GlassMenuSeparator(),
+            GlassMenuLabel(s.chatKnowledgeSource),
+            GlassMenuRadioItem(
+              key: const ValueKey('chat-settings-source-kb'),
+              icon: Icons.library_books_rounded,
+              label: s.chatKnowledgeBaseOnly,
+              selected: _knowledgeSource == 0,
+              onTap: () => _select(knowledgeSource: 0),
+            ),
+            GlassMenuRadioItem(
+              key: const ValueKey('chat-settings-source-general'),
+              icon: Icons.public_rounded,
+              label: s.chatKbPlusGeneral,
+              selected: _knowledgeSource == 1,
+              onTap: () => _select(knowledgeSource: 1),
+            ),
+            if (widget.onToggleWebSearch != null) ...[
+              const GlassMenuSeparator(),
+              GlassMenuSwitchItem(
+                key: const ValueKey('chat-tools-web-search'),
+                leading: widget.webSearchLoading
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Icon(
+                        Icons.travel_explore_rounded,
+                        size: 18,
+                        color: widget.webSearchEnabled
+                            ? colorScheme.primary
+                            : null,
+                      ),
+                label: s.chatToolsWebSearch,
+                subtitle: widget.webSearchAvailable
+                    ? null
+                    : (widget.webSearchUnavailableMessage ??
+                          s.webSearchNotConfigured),
+                value: widget.webSearchEnabled,
+                onChanged: widget.webSearchAvailable
+                    ? widget.onToggleWebSearch
+                    : null,
+              ),
+            ],
+          ],
         ),
       ),
     );

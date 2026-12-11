@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:memora/data/models/ai_thinking_level.dart';
 import 'package:memora/data/models/ai_image_input.dart';
 import 'package:memora/data/models/ai_file_attachment_input.dart';
 import 'package:memora/data/models/ai_text_attachment_input.dart';
@@ -66,6 +65,7 @@ void main() {
           '普通问题',
           'mail@office.com',
           '@unknown 问题',
+          '@office plus explicitly selected workflows',
         ]) {
           await service
               .chatStreamV4(
@@ -75,6 +75,9 @@ void main() {
                 language: HostedChatLanguage.followUser,
                 webSearch: false,
                 localKnowledge: false,
+                enabledSkills: question.startsWith('@office')
+                    ? ['memory-brief']
+                    : null,
                 idempotencyKey: 'mention-${payloads.length}',
               )
               .toList();
@@ -83,10 +86,11 @@ void main() {
       expect(payloads.first['skills'], ['office']);
       expect(payloads.first['question'], '请 @office 读取文件');
       expect(payloads.first['web_search'], false);
-      for (final payload in payloads.skip(1)) {
+      for (final payload in payloads.skip(1).take(3)) {
         expect(payload.containsKey('skills'), isFalse);
       }
-      expect(catalogCalls, 2);
+      expect(payloads.last['skills'], ['memory-brief', 'office']);
+      expect(catalogCalls, 3);
     },
   );
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -1110,7 +1114,7 @@ void main() {
     expect(service.lastRunId, 'run-idempotent-replay');
   });
 
-  test('forwards DeepSeek max thinking to the hosted Agent endpoint', () async {
+  test('leaves DeepSeek thinking controls to the hosted Agent', () async {
     late Map<String, dynamic> payload;
     final client = MockClient.streaming((request, bodyStream) async {
       if (request.method == 'POST') {
@@ -1146,7 +1150,6 @@ void main() {
       getSession: () => _session(_jwt('active')),
       refreshSession: () async => null,
       model: 'deepseek-v4-pro',
-      thinkingLevel: AiThinkingLevel.max,
     );
 
     await http.runWithClient(
@@ -1161,74 +1164,8 @@ void main() {
       () => client,
     );
 
-    expect(payload['thinking'], {'type': 'enabled', 'reasoning_effort': 'max'});
+    expect(payload.containsKey('thinking'), isFalse);
     expect(payload.containsKey('reasoning_effort'), isFalse);
-  });
-
-  test('forwards distinct DeepSeek low and high thinking levels', () async {
-    final efforts = <String>[];
-    final client = MockClient.streaming((request, bodyStream) async {
-      if (request.method == 'POST') {
-        final payload = jsonDecode(await bodyStream.bytesToString());
-        efforts.add(
-          ((payload as Map<String, dynamic>)['thinking']
-                  as Map<String, dynamic>)['reasoning_effort']
-              as String,
-        );
-        return http.StreamedResponse(
-          Stream<List<int>>.value(
-            utf8.encode(
-              jsonEncode({
-                'id': 'run-${efforts.length}',
-                'status': 'queued',
-                'lastEventSeq': 1,
-              }),
-            ),
-          ),
-          202,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      return http.StreamedResponse(
-        Stream<List<int>>.value(
-          utf8.encode(
-            'id: 2\n'
-            'event: agent\n'
-            'data: {"type":"run.result","runId":"run",'
-            '"answer":"ok","sources":[]}\n\n',
-          ),
-        ),
-        200,
-        headers: {'content-type': 'text/event-stream'},
-      );
-    });
-    final service = HostedAgentService(
-      getSession: () => _session(_jwt('active')),
-      refreshSession: () async => null,
-      model: 'deepseek-v4-pro',
-    );
-
-    await http.runWithClient(() async {
-      for (final level in [AiThinkingLevel.low, AiThinkingLevel.medium]) {
-        service.thinkingLevel = level;
-        await service
-            .chatStreamV4(
-              question: 'question',
-              history: const [],
-              knowledgeMode: HostedChatKnowledgeMode.hybrid,
-              length: HostedChatLength.concise,
-              language: HostedChatLanguage.followUser,
-              webSearch: false,
-              localKnowledge: false,
-              attachments: const [],
-              images: const [],
-              idempotencyKey: 'thinking-${level.name}',
-            )
-            .toList();
-      }
-    }, () => client);
-
-    expect(efforts, ['low', 'high']);
   });
 
   test('replays a truncated SSE event without skipping its id', () async {

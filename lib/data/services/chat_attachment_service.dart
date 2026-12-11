@@ -1,8 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as image;
 import 'package:uuid/uuid.dart';
 
 import '../models/chat_attachment.dart';
@@ -75,20 +76,22 @@ class ChatAttachmentService {
     : _store = store ?? AttachmentStore();
 
   Future<List<ChatAttachmentDraft>> pickImages({
+    Set<String> extensions = chatImageExtensions,
     int remainingSlots = maxChatAttachments,
     int remainingBytes = maxChatAttachmentTotalBytes,
     int maxFileBytes = maxChatAttachmentBytes,
   }) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: chatImageExtensions.toList(growable: false),
+      allowedExtensions: extensions.toList(growable: false),
       allowMultiple: true,
-      withData: true,
+      withData: kIsWeb,
     );
     if (result == null) return const [];
     return importPickedFiles(
       result.files,
       kind: ChatAttachmentKind.image,
+      allowedExtensions: extensions,
       remainingSlots: remainingSlots,
       remainingBytes: remainingBytes,
       maxFileBytes: maxFileBytes,
@@ -96,19 +99,21 @@ class ChatAttachmentService {
   }
 
   Future<List<ChatAttachmentDraft>> pickFiles({
+    Set<String> extensions = chatFileExtensions,
     int remainingSlots = maxChatAttachments,
     int remainingBytes = maxChatAttachmentTotalBytes,
   }) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: chatFileExtensions.toList(growable: false),
+      allowedExtensions: extensions.toList(growable: false),
       allowMultiple: true,
-      withData: true,
+      withData: kIsWeb,
     );
     if (result == null) return const [];
     return importPickedFiles(
       result.files,
       kind: ChatAttachmentKind.file,
+      allowedExtensions: extensions,
       remainingSlots: remainingSlots,
       remainingBytes: remainingBytes,
     );
@@ -117,6 +122,7 @@ class ChatAttachmentService {
   Future<List<ChatAttachmentDraft>> importPickedFiles(
     List<PlatformFile> files, {
     required ChatAttachmentKind kind,
+    Set<String>? allowedExtensions,
     int remainingSlots = maxChatAttachments,
     int remainingBytes = maxChatAttachmentTotalBytes,
     int maxFileBytes = maxChatAttachmentBytes,
@@ -130,9 +136,11 @@ class ChatAttachmentService {
     try {
       for (final file in files) {
         final extension = _extension(file.name);
-        final allowed = kind == ChatAttachmentKind.image
-            ? chatImageExtensions
-            : chatFileExtensions;
+        final allowed =
+            allowedExtensions ??
+            (kind == ChatAttachmentKind.image
+                ? chatImageExtensions
+                : chatFileExtensions);
         if (!allowed.contains(extension)) {
           throw ChatAttachmentException(
             'unsupported_type',
@@ -140,6 +148,9 @@ class ChatAttachmentService {
           );
         }
 
+        if (file.size > maxFileBytes) {
+          throw ChatAttachmentException('too_large', fileName: file.name);
+        }
         final bytes = await _readBytes(file);
         if (bytes.isEmpty) {
           throw ChatAttachmentException('empty_file', fileName: file.name);
@@ -152,6 +163,14 @@ class ChatAttachmentService {
           throw const ChatAttachmentException('total_too_large');
         }
 
+        final mimeType = _mimeType(file.name, kind);
+        if (kind == ChatAttachmentKind.image &&
+            !_imageMatchesMime(bytes, mimeType)) {
+          throw ChatAttachmentException(
+            'unsupported_type',
+            fileName: file.name,
+          );
+        }
         final id = const Uuid().v4();
         final digest = await Sha256().hash(bytes);
         final relativePath = await _store.saveBytesForChatAttachment(
@@ -165,7 +184,7 @@ class ChatAttachmentService {
               id: id,
               kind: kind,
               localPath: relativePath,
-              mimeType: _mimeType(file.name, kind),
+              mimeType: mimeType,
               originalFileName: file.name,
               byteLength: bytes.length,
               sha256: _hex(digest.bytes),
@@ -209,7 +228,7 @@ class ChatAttachmentService {
       throw ChatAttachmentException('read_failed', fileName: file.name);
     }
     try {
-      return File(path).readAsBytes();
+      return await File(path).readAsBytes();
     } catch (_) {
       throw ChatAttachmentException('read_failed', fileName: file.name);
     }
@@ -249,4 +268,24 @@ String _mimeType(String fileName, ChatAttachmentKind kind) {
 
 String _hex(List<int> bytes) {
   return bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+}
+
+Set<String> chatImageExtensionsForMimeTypes(Set<String> mimeTypes) =>
+    chatImageExtensions
+        .where(
+          (extension) => mimeTypes.contains(
+            _mimeType('file.$extension', ChatAttachmentKind.image),
+          ),
+        )
+        .toSet();
+
+bool _imageMatchesMime(Uint8List bytes, String mimeType) {
+  final image.Decoder decoder = switch (mimeType) {
+    'image/png' => image.PngDecoder(),
+    'image/jpeg' => image.JpegDecoder(),
+    'image/gif' => image.GifDecoder(),
+    'image/webp' => image.WebPDecoder(),
+    _ => throw ArgumentError.value(mimeType, 'mimeType'),
+  };
+  return decoder.isValidFile(bytes);
 }

@@ -18,6 +18,7 @@ class HostedAiCapabilities {
   final List<String> visionModels;
   final bool agentAvailable;
   final int agentProtocolVersion;
+  final Set<String>? agentTools;
   final HostedChatRunCapabilities? agentChatRuns;
   final HostedAgentImageInputCapabilities? agentImageInput;
   final HostedAgentClientToolsCapabilities? agentClientTools;
@@ -29,6 +30,7 @@ class HostedAiCapabilities {
     required this.visionModels,
     this.agentAvailable = false,
     this.agentProtocolVersion = 1,
+    this.agentTools,
     this.agentChatRuns,
     this.agentImageInput,
     this.agentClientTools,
@@ -49,6 +51,7 @@ class HostedAiCapabilities {
       visionModels: _visionModels(json['image']),
       agentAvailable: _agentAvailable(json['agent']),
       agentProtocolVersion: _agentProtocolVersion(json['agent']),
+      agentTools: _agentTools(json['agent']),
       agentChatRuns: HostedChatRunCapabilities.fromAgentSection(json['agent']),
       agentImageInput: HostedAgentImageInputCapabilities.fromAgentSection(
         json['agent'],
@@ -75,6 +78,13 @@ class HostedAiCapabilities {
       }
     }
     return models;
+  }
+
+  static Set<String>? _agentTools(dynamic agentSection) {
+    if (agentSection is! Map || agentSection['tools'] is! List) return null;
+    return Set.unmodifiable(
+      (agentSection['tools'] as List).whereType<String>(),
+    );
   }
 
   static int _agentProtocolVersion(dynamic agentSection) {

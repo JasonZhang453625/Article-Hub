@@ -109,7 +109,7 @@ class _ChatSkillsSheetState extends State<ChatSkillsSheet> {
                                   name: skill.name,
                                   description: skill.description,
                                 ),
-                                maxLines: 1,
+                                maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               onTap: () => Navigator.of(context).pop(skill),

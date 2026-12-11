@@ -19,8 +19,12 @@ class ChatInputBar extends StatelessWidget {
   final List<ChatAttachmentDraft> attachments;
   final ValueChanged<ChatAttachmentDraft>? onRemoveAttachment;
 
-  /// Opens the tools bottom sheet ("+" button).
+  /// Opens the tools menu ("+" button).
   final VoidCallback onOpenTools;
+
+  /// Optional key attached around the "+" button so a `GlassMenuRoute` can
+  /// anchor directly to it.
+  final GlobalKey? toolsAnchorKey;
 
   /// Optional floating control positioned directly above the composer that
   /// rides along on the same GPU keyboard-avoidance translation (e.g. the
@@ -34,6 +38,7 @@ class ChatInputBar extends StatelessWidget {
     required this.s,
     required this.onSend,
     required this.onOpenTools,
+    this.toolsAnchorKey,
     this.onStop,
     this.loadSkills,
     this.focusNode,
@@ -71,18 +76,21 @@ class ChatInputBar extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  // AI 对话工具页入口：独立圆形液态玻璃按钮。
-                  GlassButton(
-                    key: const ValueKey('chat-tools-button'),
-                    iconOnly: true,
-                    dimension: 48,
-                    material: GlassMaterial.clear,
-                    tooltip: s.chatTools,
-                    onPressed: onOpenTools,
-                    child: const Icon(
-                      Icons.add_rounded,
-                      key: ValueKey('chat-tools-plus-icon'),
-                      size: 22,
+                  // AI 对话工具菜单入口：独立圆形液态玻璃按钮。
+                  KeyedSubtree(
+                    key: toolsAnchorKey,
+                    child: GlassButton(
+                      key: const ValueKey('chat-tools-button'),
+                      iconOnly: true,
+                      dimension: 48,
+                      material: GlassMaterial.clear,
+                      tooltip: s.chatTools,
+                      onPressed: onOpenTools,
+                      child: const Icon(
+                        Icons.add_rounded,
+                        key: ValueKey('chat-tools-plus-icon'),
+                        size: 22,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
