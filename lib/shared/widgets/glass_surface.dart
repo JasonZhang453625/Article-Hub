@@ -75,6 +75,17 @@ class GlassDropletSpec {
     required this.radius,
     required this.bridge,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GlassDropletSpec &&
+          offset == other.offset &&
+          radius == other.radius &&
+          bridge == other.bridge;
+
+  @override
+  int get hashCode => Object.hash(offset, radius, bridge);
 }
 
 /// Optical parameters matching `GlassOptics` and `sliderOptics` in
@@ -126,6 +137,57 @@ class GlassOptics {
     this.outlineAlpha = 0.0,
     this.outlineWidth = 0.0,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GlassOptics &&
+          bevel == other.bevel &&
+          refract == other.refract &&
+          dispersion == other.dispersion &&
+          magnify == other.magnify &&
+          bendCurve == other.bendCurve &&
+          bendDepth == other.bendDepth &&
+          frostBlur == other.frostBlur &&
+          tintCover == other.tintCover &&
+          edgeClear == other.edgeClear &&
+          saturation == other.saturation &&
+          rim == other.rim &&
+          topRefl == other.topRefl &&
+          inner == other.inner &&
+          caustic == other.caustic &&
+          shadowOpacity == other.shadowOpacity &&
+          shadowSoftness == other.shadowSoftness &&
+          shadowOffset == other.shadowOffset &&
+          shadowFlush == other.shadowFlush &&
+          outlineColor == other.outlineColor &&
+          outlineAlpha == other.outlineAlpha &&
+          outlineWidth == other.outlineWidth;
+
+  @override
+  int get hashCode => Object.hashAll([
+    bevel,
+    refract,
+    dispersion,
+    magnify,
+    bendCurve,
+    bendDepth,
+    frostBlur,
+    tintCover,
+    edgeClear,
+    saturation,
+    rim,
+    topRefl,
+    inner,
+    caustic,
+    shadowOpacity,
+    shadowSoftness,
+    shadowOffset,
+    shadowFlush,
+    outlineColor,
+    outlineAlpha,
+    outlineWidth,
+  ]);
 
   /// Clear liquid glass button (`GlassButton` with `material: clear`).
   factory GlassOptics.clearButton({required bool dark, double press = 0.0}) {
@@ -458,45 +520,11 @@ class _GlassSurfaceState extends State<GlassSurface> {
             lightLean: widget.lightLean,
           );
 
-          final painted = CustomPaint(
+          return CustomPaint(
             key: _paintKey,
             painter: painter,
             child: const SizedBox.expand(),
           );
-
-          // In mode 2 (standalone clear glass with no scene snapshot and no
-          // droplet), layer a real BackdropFilter blur underneath frosted
-          // surfaces while keeping crystal-clear magnifying lenses crisp.
-          final applyBackdropBlur =
-              optics.frostBlur > 0.01 || optics.magnify <= 0.001;
-          if (mode >= 1.5 && widget.droplet == null && applyBackdropBlur) {
-            final blurSigma = optics.frostBlur > 0.01
-                ? optics.frostBlur * 2.2
-                : 3.0;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  left: overflow.left,
-                  top: overflow.top,
-                  right: overflow.right,
-                  bottom: overflow.bottom,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(widget.borderRadius),
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(
-                        sigmaX: blurSigma,
-                        sigmaY: blurSigma,
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-                painted,
-              ],
-            );
-          }
-          return painted;
         }
 
         if (widget.material == GlassMaterial.clear && backdrop != null) {
@@ -766,7 +794,37 @@ class _GlassSurfacePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GlassSurfacePainter oldDelegate) => true;
+  bool shouldRepaint(_GlassSurfacePainter oldDelegate) {
+    // Mode 1 samples a shared backdrop by live global position, so repaint
+    // whenever layout or ancestor positioning updates. Mode 0 (tinted) and
+    // Mode 2 (standalone cards/inputs/buttons) only repaint when parameters
+    // actually change, eliminating redundant fragment shader work during
+    // route transitions and scrolling.
+    if (mode >= 0.5 && mode < 1.5) return true;
+    return !identical(shader, oldDelegate.shader) ||
+        mode != oldDelegate.mode ||
+        dark != oldDelegate.dark ||
+        overflow != oldDelegate.overflow ||
+        optics != oldDelegate.optics ||
+        tint != oldDelegate.tint ||
+        surface != oldDelegate.surface ||
+        borderRadius != oldDelegate.borderRadius ||
+        restHeight != oldDelegate.restHeight ||
+        growX != oldDelegate.growX ||
+        growY != oldDelegate.growY ||
+        stretchX != oldDelegate.stretchX ||
+        stretchY != oldDelegate.stretchY ||
+        bodyShift != oldDelegate.bodyShift ||
+        droplet != oldDelegate.droplet ||
+        glowCenter != oldDelegate.glowCenter ||
+        glowRadius != oldDelegate.glowRadius ||
+        glowAmount != oldDelegate.glowAmount ||
+        lightCenter != oldDelegate.lightCenter ||
+        lightRadius != oldDelegate.lightRadius ||
+        lightStrength != oldDelegate.lightStrength ||
+        lightDir != oldDelegate.lightDir ||
+        lightLean != oldDelegate.lightLean;
+  }
 }
 
 /// Smooth blur-and-rise swap for changing icons or labels inside a glass
@@ -1242,16 +1300,18 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final body = padding != null ? Padding(padding: padding!, child: child) : child;
-    return GlassSurface(
-      material: material,
-      optics: GlassOptics.card(dark: dark, showShadow: showShadow),
-      tintColor:
-          tintColor ?? (dark ? const Color(0xFF282828) : Colors.white),
-      borderRadius: borderRadius,
-      canvasOverflow: showShadow
-          ? const EdgeInsets.fromLTRB(18, 16, 18, 30)
-          : const EdgeInsets.all(4),
-      child: body,
+    return RepaintBoundary(
+      child: GlassSurface(
+        material: material,
+        optics: GlassOptics.card(dark: dark, showShadow: showShadow),
+        tintColor:
+            tintColor ?? (dark ? const Color(0xFF282828) : Colors.white),
+        borderRadius: borderRadius,
+        canvasOverflow: showShadow
+            ? const EdgeInsets.fromLTRB(18, 16, 18, 30)
+            : const EdgeInsets.all(4),
+        child: body,
+      ),
     );
   }
 }

@@ -39,28 +39,27 @@ class ChatHistoryDrawer extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final drawerBg = dark
-        ? const Color(0xFF151E28).withValues(alpha: 0.96)
-        : const Color(0xFFF6F9FC).withValues(alpha: 0.97);
+        ? const Color(0xFF151E28)
+        : const Color(0xFFF6F9FC);
 
-    return Drawer(
-      width: screenWidth < 420 ? screenWidth * 0.86 : 360,
-      backgroundColor: drawerBg,
-      surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
-      ),
-      // The Drawer's Material does not clip when no shape is set; clip the
-      // whole surface so scrolled list content can never paint outside it.
-      clipBehavior: Clip.hardEdge,
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Opaque header: the thread list scrolls *under* the
-            // new-chat button, never over it.
-            ColoredBox(
-              color: drawerBg,
-              child: Column(
+    return RepaintBoundary(
+      child: Drawer(
+        width: screenWidth < 420 ? screenWidth * 0.86 : 360,
+        backgroundColor: drawerBg,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
+        ),
+        // The Drawer's Material does not clip when no shape is set; clip the
+        // whole surface so scrolled list content can never paint outside it.
+        clipBehavior: Clip.hardEdge,
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Opaque header: the thread list scrolls *under* the
+              // new-chat button, never over it.
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
@@ -117,8 +116,7 @@ class ChatHistoryDrawer extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
               ),
-            ),
-            Expanded(
+              Expanded(
               child: ClipRect(
                 child: threads.isEmpty
                     ? Center(
@@ -218,19 +216,31 @@ class ChatHistoryDrawer extends StatelessWidget {
                                 vertical: 3,
                               ),
                               child: isActive
-                                  ? GlassSurface(
-                                      material: GlassMaterial.tinted,
-                                      optics: GlassOptics.input(dark: dark),
-                                      tintColor: dark
-                                          ? const Color(0xFF243342)
-                                          : Colors.white,
-                                      borderRadius: 16,
-                                      restHeight: 52,
-                                      canvasOverflow: const EdgeInsets.fromLTRB(
-                                        10,
-                                        6,
-                                        10,
-                                        14,
+                                  ? DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: dark
+                                            ? const Color(0xFF243342)
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: dark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.14,
+                                                )
+                                              : Colors.black.withValues(
+                                                  alpha: 0.07,
+                                                ),
+                                          width: 0.85,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: dark ? 0.22 : 0.05,
+                                            ),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ],
                                       ),
                                       child: tile,
                                     )
@@ -240,8 +250,9 @@ class ChatHistoryDrawer extends StatelessWidget {
                         ),
                       ),
               ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );

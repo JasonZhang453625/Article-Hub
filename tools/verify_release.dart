@@ -288,7 +288,7 @@ Future<String?> _githubGet(String path) async {
 Future<bool> _waitForCi(String version) async {
   final tag = 'v$version';
   stdout.writeln('Waiting for CI run on $tag ...');
-  final deadline = DateTime.now().add(const Duration(minutes: 25));
+  final deadline = DateTime.now().add(const Duration(minutes: 35));
   var lastStatus = '';
 
   while (DateTime.now().isBefore(deadline)) {

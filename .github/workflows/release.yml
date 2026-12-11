@@ -12,6 +12,7 @@ concurrency:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     environment: production-download
     permissions:
       contents: write
@@ -201,8 +202,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SCP=(scp -i "$HOME/.ssh/memora_deploy" -P "$DEPLOY_PORT")
-          SSH=(ssh -i "$HOME/.ssh/memora_deploy" -p "$DEPLOY_PORT")
+          SSH_OPTS=(-i "$HOME/.ssh/memora_deploy" -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o TCPKeepAlive=yes)
+          SCP=(scp "${SSH_OPTS[@]}" -P "$DEPLOY_PORT")
+          SSH=(ssh "${SSH_OPTS[@]}" -p "$DEPLOY_PORT")
           PUBLISHER=/opt/memora-apk/memora-publish-apk
 
           "${SCP[@]}" deploy/memora-publish-apk \
@@ -212,12 +214,23 @@ jobs:
              mv -f '$PUBLISHER.next' '$PUBLISHER' && \
              '$PUBLISHER' prepare '$VERSION'"
 
-          "${SCP[@]}" \
-            .release/app-release.apk \
-            .release/latest.json \
-            "$DEPLOY_USER@$DEPLOY_HOST:.memora-apk-incoming/$VERSION/"
-          ssh -i "$HOME/.ssh/memora_deploy" -p "$DEPLOY_PORT" \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
+          RSYNC_SSH="ssh -i $HOME/.ssh/memora_deploy -p $DEPLOY_PORT -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o TCPKeepAlive=yes"
+          for attempt in 1 2 3; do
+            echo "Uploading APK + manifest (attempt $attempt/3)..."
+            if rsync -av --partial --timeout=120 -e "$RSYNC_SSH" \
+              .release/app-release.apk \
+              .release/latest.json \
+              "$DEPLOY_USER@$DEPLOY_HOST:.memora-apk-incoming/$VERSION/"; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              echo "Failed to upload release artifacts after 3 attempts" >&2
+              exit 1
+            fi
+            sleep 10
+          done
+
+          "${SSH[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
             "'$PUBLISHER' verify '$VERSION' '$SHA256' '$SIZE'"
 
       - name: Publish GitHub Release
@@ -241,6 +254,7 @@ jobs:
         run: |
           set -euo pipefail
           ssh -i "$HOME/.ssh/memora_deploy" -p "$DEPLOY_PORT" \
+            -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "/opt/memora-apk/memora-publish-apk activate '$VERSION' '$SHA256' '$SIZE'"
 
@@ -297,6 +311,7 @@ jobs:
     # directly from the checked-out submodule, so app + landing stay in sync
     # from a single workflow run (no manual wait, no manual gitlink sync).
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: build-and-release
     environment: production-download
     steps:
@@ -365,9 +380,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ssh -i "$HOME/.ssh/memora_deploy" -p "$DEPLOY_PORT" \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
+          RSYNC_SSH="ssh -i $HOME/.ssh/memora_deploy -p $DEPLOY_PORT -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+          $RSYNC_SSH "$DEPLOY_USER@$DEPLOY_HOST" \
             "install -d -m 0755 /opt/memora-landing"
-          rsync -avz --delete -e \
-            "ssh -i $HOME/.ssh/memora_deploy -p $DEPLOY_PORT" \
+          rsync -avz --delete --timeout=120 -e "$RSYNC_SSH" \
             landing-page/dist/ "$DEPLOY_USER@$DEPLOY_HOST:/opt/memora-landing/"

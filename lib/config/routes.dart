@@ -56,8 +56,8 @@ CustomTransitionPage<void> _buildPage({
   return CustomTransitionPage<void>(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 380),
-    reverseTransitionDuration: const Duration(milliseconds: 320),
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final primaryCurved = CurvedAnimation(
         parent: animation,
@@ -70,25 +70,23 @@ CustomTransitionPage<void> _buildPage({
         reverseCurve: Curves.easeInCubic,
       );
 
-      return FadeTransition(
-        opacity: Tween<double>(begin: 0.0, end: 1.0).animate(primaryCurved),
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.045, 0),
-            end: Offset.zero,
-          ).animate(primaryCurved),
-          child: FadeTransition(
-            opacity: Tween<double>(
-              begin: 1.0,
-              end: 0.88,
-            ).animate(secondaryCurved),
-            child: ScaleTransition(
-              scale: Tween<double>(
-                begin: 1.0,
-                end: 0.96,
-              ).animate(secondaryCurved),
-              child: child,
-            ),
+      // Avoid wrapping the underlying AppShell in a secondary FadeTransition
+      // SaveLayer + ScaleTransition, which forces full-screen offscreen
+      // compositing every frame when popping back to Settings. A subtle pure-
+      // GPU parallax shift stays 120fps on Android Impeller.
+      return SlideTransition(
+        position: Tween<Offset>(
+          begin: Offset.zero,
+          end: const Offset(-0.04, 0),
+        ).animate(secondaryCurved),
+        child: FadeTransition(
+          opacity: Tween<double>(begin: 0.0, end: 1.0).animate(primaryCurved),
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0.05, 0),
+              end: Offset.zero,
+            ).animate(primaryCurved),
+            child: child,
           ),
         ),
       );
