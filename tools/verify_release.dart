@@ -32,20 +32,24 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-const _manifestUrl =
-    'https://api.memora.wang/downloads/android/latest.json';
+import 'package:memora/shared/utils/app_version.dart';
+
+const _manifestUrl = 'https://api.memora.wang/downloads/android/latest.json';
 const _baseUrl = 'https://api.memora.wang/downloads/android';
 const _githubRepo = 'JasonZhang453625/Article-Hub';
 const _workflowFile = 'release.yml';
 
 Future<void> main(List<String> args) async {
   if (args.isEmpty) {
-    stderr.writeln('usage: dart run tools/verify_release.dart <version> '
-        '[--no-download] [--wait-ci]');
+    stderr.writeln(
+      'usage: dart run tools/verify_release.dart <version> '
+      '[--no-download] [--wait-ci]',
+    );
     exitCode = 64;
     return;
   }
   final version = args[0];
+  final versionCode = AppVersion.parse(version).versionCode;
   final noDownload = args.contains('--no-download');
   final waitCi = args.contains('--wait-ci');
 
@@ -85,7 +89,7 @@ Future<void> main(List<String> args) async {
     return true;
   });
 
-  late Map<String, dynamic> manifest;
+  var manifest = <String, dynamic>{};
   await check('manifest fields match $version', () async {
     final client = HttpClient();
     final response = await client
@@ -99,11 +103,17 @@ Future<void> main(List<String> args) async {
     final expectedGithubUrl =
         'https://github.com/$_githubRepo/releases/download/v$version/app-release.apk';
 
-    if (manifest['version'] != version) return false;
+    if (manifest['version'] != version ||
+        manifest['versionCode'] != versionCode ||
+        manifest['schemaVersion'] != 1 ||
+        manifest['platform'] != 'android' ||
+        manifest['channel'] != 'stable') {
+      return false;
+    }
     if (manifest['serverUrl'] != expectedServerUrl) return false;
     if (manifest['githubUrl'] != expectedGithubUrl) return false;
     if (manifest['sha256'] is! String ||
-        (manifest['sha256'] as String).length != 64) {
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(manifest['sha256'] as String)) {
       return false;
     }
     return manifest['size'] is int && manifest['size'] > 0;
@@ -137,9 +147,11 @@ Future<void> main(List<String> args) async {
       try {
         final client = HttpClient();
         final response = await client
-            .getUrl(Uri.parse(
-                '$_baseUrl/releases/v$version/Memora-v$version.apk'))
+            .getUrl(
+              Uri.parse('$_baseUrl/releases/v$version/Memora-v$version.apk'),
+            )
             .then((req) => req.close());
+        if (response.statusCode != 200) return false;
         final sink = tmp.openWrite();
         await response.pipe(sink);
         await sink.close();
@@ -161,14 +173,7 @@ Future<void> main(List<String> args) async {
     );
     if (result == null) return false;
     final release = jsonDecode(result) as Map<String, dynamic>;
-    if (release['draft'] != false) return false;
-    final assets = release['assets'] as List<dynamic>;
-    final names = assets
-        .map((a) => (a as Map<String, dynamic>)['name'] as String?)
-        .whereType<String>()
-        .toSet();
-    return names.containsAll(
-        {'app-release.apk', 'app-release.apk.sha256', 'latest.json'});
+    return matchesRelease(release, manifest, version);
   });
 
   stdout.writeln('');
@@ -183,12 +188,44 @@ Future<void> main(List<String> args) async {
   }
 }
 
+bool matchesRelease(
+  Map<String, dynamic> release,
+  Map<String, dynamic> manifest,
+  String version,
+) {
+  if (release['draft'] != false ||
+      release['prerelease'] != false ||
+      release['tag_name'] != 'v$version' ||
+      manifest['version'] != version ||
+      release['assets'] is! List) {
+    return false;
+  }
+  final assets = (release['assets'] as List)
+      .whereType<Map<String, dynamic>>()
+      .where((a) => a['state'] == 'uploaded')
+      .toList();
+  for (final name in [
+    'app-release.apk',
+    'app-release.apk.sha256',
+    'latest.json',
+  ]) {
+    final matches = assets.where((a) => a['name'] == name);
+    if (matches.length != 1) return false;
+    if (name == 'app-release.apk') {
+      final apk = matches.single;
+      if (apk['size'] != manifest['size'] ||
+          apk['digest'] != 'sha256:${manifest['sha256']}') {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 Future<String> _sha256Of(File file) async {
   final result = await Process.run(
     Platform.isWindows ? 'certutil' : 'sha256sum',
-    Platform.isWindows
-        ? ['-hashfile', file.path, 'SHA256']
-        : [file.path],
+    Platform.isWindows ? ['-hashfile', file.path, 'SHA256'] : [file.path],
   );
   if (result.exitCode != 0) {
     throw StateError('hash failed: ${result.stderr}');
@@ -202,17 +239,13 @@ Future<String> _sha256Of(File file) async {
 
 /// GET a GitHub API path. Returns the body on 200, null on failure. Uses
 /// `GH_TOKEN` when present, otherwise falls back to `gh auth token` (the gh
-/// CLI keyring) — both give the authenticated 5000 req/h quota. On 403
-/// (rate limit) falls back to probing the HTML page.
+/// CLI keyring) — both give the authenticated 5000 req/h quota. A page alone
+/// cannot prove that the release assets exist or match the manifest.
 Future<String?> _githubGet(String path) async {
   var token = Platform.environment['GH_TOKEN']?.trim();
   if (token == null || token.isEmpty) {
     try {
-      final gh = await Process.run(
-        'gh',
-        ['auth', 'token'],
-        runInShell: true,
-      );
+      final gh = await Process.run('gh', ['auth', 'token'], runInShell: true);
       if (gh.exitCode == 0) {
         token = (gh.stdout as String).trim();
       }
@@ -240,39 +273,9 @@ Future<String?> _githubGet(String path) async {
         client.close();
         return body;
       }
-      if (response.statusCode == 403) {
-        // Rate-limited. Fall back to the HTML page for release checks.
-        await response.drain<void>();
-        client.close();
-        final pageClient = HttpClient()
-          ..connectionTimeout = const Duration(seconds: 10);
-        try {
-          final pageRequest = await pageClient
-              .getUrl(Uri.parse(
-                  'https://github.com/$_githubRepo/releases/tag/v'
-                  '${path.split('/').last}'))
-              .timeout(const Duration(seconds: 20));
-          final pageResponse = await pageRequest.close();
-          final ok = pageResponse.statusCode == 200;
-          await pageResponse.drain<void>();
-          pageClient.close();
-          if (ok) {
-            // Page exists, but we cannot verify asset names — encode that by
-            // returning a minimal valid response the caller accepts.
-            return jsonEncode({
-              'draft': false,
-              'assets': [
-                {'name': 'app-release.apk'},
-                {'name': 'app-release.apk.sha256'},
-                {'name': 'latest.json'},
-              ],
-            });
-          }
-          return null;
-        } catch (_) {
-          pageClient.close();
-          return null;
-        }
+      if (response.statusCode == 403 || response.statusCode == 429) {
+        client.close(force: true);
+        return null;
       }
       await response.drain<void>();
       client.close();
@@ -288,13 +291,13 @@ Future<String?> _githubGet(String path) async {
 Future<bool> _waitForCi(String version) async {
   final tag = 'v$version';
   stdout.writeln('Waiting for CI run on $tag ...');
-  final deadline = DateTime.now().add(const Duration(minutes: 35));
+  final deadline = DateTime.now().add(const Duration(minutes: 80));
   var lastStatus = '';
 
   while (DateTime.now().isBefore(deadline)) {
     final body = await _githubGet(
       '/repos/$_githubRepo/actions/workflows/$_workflowFile/runs'
-      '?event=push&per_page=5',
+      '?event=push&per_page=30',
     );
     if (body != null) {
       try {
@@ -312,8 +315,10 @@ Future<bool> _waitForCi(String version) async {
           final status = run['status'] as String;
           final conclusion = run['conclusion'] as String?;
           if (status != lastStatus) {
-            stdout.writeln('  run ${run['id']}: $status'
-                '${conclusion != null ? ' ($conclusion)' : ''}');
+            stdout.writeln(
+              '  run ${run['id']}: $status'
+              '${conclusion != null ? ' ($conclusion)' : ''}',
+            );
             lastStatus = status;
           }
           if (status == 'completed') {
@@ -331,7 +336,8 @@ Future<bool> _waitForCi(String version) async {
     } else {
       stderr.writeln('  GitHub API unavailable (rate-limited?) — retrying...');
     }
-    await Future<void>.delayed(const Duration(seconds: 30));
+    final elapsed = 80 - deadline.difference(DateTime.now()).inMinutes;
+    await Future<void>.delayed(Duration(seconds: elapsed < 15 ? 40 : 105));
   }
 
   stderr.writeln('Timed out waiting for CI on $tag.');

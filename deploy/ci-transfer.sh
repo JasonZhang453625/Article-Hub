@@ -44,6 +44,7 @@ case "$1" in
   landing)
     test -s dist/index.html
     timed landing rsync -rtz --delete-delay --delay-updates --timeout=90 \
+      --rsync-path='flock -w 90 .memora-landing.lock rsync' \
       --chmod=D755,F644 -e "$transport" dist/ "$remote:/opt/memora-landing/"
     curl --fail --silent --show-error --retry 3 https://memora.wang/ -o "$RUNNER_TEMP/landing.html"
     grep -Fq "data-fallback-version=\"$VERSION\"" "$RUNNER_TEMP/landing.html"

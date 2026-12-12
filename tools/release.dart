@@ -21,11 +21,13 @@
 //   1 any failure (already-printed reason)
 //   2 nothing to release (no staged/unstaged app changes)
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:memora/shared/utils/app_version.dart';
 
-const _coAuthorTrailer = 'Co-authored-by: CommandCodeBot <noreply@commandcode.ai>';
+const _coAuthorTrailer =
+    'Co-authored-by: CommandCodeBot <noreply@commandcode.ai>';
 
 Future<void> main(List<String> args) async {
   final noPush = args.contains('--no-push');
@@ -37,6 +39,7 @@ Future<void> main(List<String> args) async {
       noPush: noPush,
       includeAll: includeAll,
       messageOverride: message,
+      requested: requestedVersion(args),
     );
   } on _ReleaseError catch (e) {
     stderr.writeln('release: ${e.message}');
@@ -54,12 +57,15 @@ Future<void> _run({
   required bool noPush,
   required bool includeAll,
   String? messageOverride,
+  AppVersion? requested,
 }) async {
   // ── Preflight ──────────────────────────────────────────────────────────
   final root = Directory.current;
   final pubspec = File('${root.path}${Platform.pathSeparator}pubspec.yaml');
   if (!pubspec.existsSync()) {
-    throw _ReleaseError('run from the repository root (pubspec.yaml not found)');
+    throw _ReleaseError(
+      'run from the repository root (pubspec.yaml not found)',
+    );
   }
 
   final branch = (await _git('rev-parse', ['--abbrev-ref', 'HEAD'])).trim();
@@ -67,13 +73,8 @@ Future<void> _run({
     throw _ReleaseError('must run on main (current: $branch)');
   }
 
-  final status = await _git('status', ['--porcelain']);
-  final lines = status
-      .split('\n')
-      .where((l) => l.trim().isNotEmpty)
-      .map((l) => _porcelainPath(l))
-      .toList();
-  final hasUnrelated = lines.any(_isUnrelatedPath);
+  final lines = await releasePaths();
+  final hasUnrelated = lines.any(isUnrelatedPath);
   if (hasUnrelated && !includeAll) {
     throw _ReleaseError(
       'unrelated worktree changes would be swept into the release; '
@@ -82,27 +83,31 @@ Future<void> _run({
     );
   }
   if (hasUnrelated && includeAll) {
-    stdout.writeln('note: --include-all — unrelated changes are excluded '
-        'from the release commit');
+    stdout.writeln(
+      'note: --include-all — unrelated changes are excluded '
+      'from the release commit',
+    );
   }
-  if (lines.isEmpty) {
+  if (lines.isEmpty && requested == null) {
     throw _ReleaseError('nothing to release', exitCode: 2);
   }
 
-  final appChanges = lines.where((l) => !_isUnrelatedPath(l)).toList();
-  if (appChanges.isEmpty) {
+  final appChanges = lines.where((l) => !isUnrelatedPath(l)).toList();
+  if (appChanges.isEmpty && requested == null) {
     throw _ReleaseError('no app changes to release', exitCode: 2);
   }
 
   // ── Scope summary ──────────────────────────────────────────────────────
-  final unrelated = lines.where(_isUnrelatedPath).toList();
+  final unrelated = lines.where(isUnrelatedPath).toList();
   stdout.writeln('scope: ${appChanges.length} app change(s) to release');
   for (final path in appChanges) {
     stdout.writeln('  + $path');
   }
   if (unrelated.isNotEmpty) {
-    stdout.writeln('excluded (unrelated, preserved): '
-        '${unrelated.length} path(s)');
+    stdout.writeln(
+      'excluded (unrelated, preserved): '
+      '${unrelated.length} path(s)',
+    );
     for (final path in unrelated) {
       stdout.writeln('  - $path');
     }
@@ -111,44 +116,59 @@ Future<void> _run({
   // ── Bump (reuse an intentional unpublished version) ────────────────────
   final current = _readVersion(pubspec);
   final currentTag = 'v$current';
-  final currentTagged =
-      (await _git('tag', ['--list', currentTag])).trim().isNotEmpty;
-  late final AppVersion next;
-  late final int nextCode;
-  if (!currentTagged) {
-    // pubspec already carries a version with no release tag — reuse it.
-    next = current;
-    nextCode = current.versionCode;
-    stdout.writeln('reusing unpublished version $current');
-  } else {
-    next = AppVersion(
-      major: current.major,
-      minor: current.minor,
-      patch: current.patch + 1,
-    );
-    nextCode = next.versionCode;
-    _writePubspec(pubspec, '$next+$nextCode');
-    stdout.writeln('version: $current → $next+$nextCode');
+  final currentTagged = (await _git('tag', [
+    '--list',
+    currentTag,
+  ])).trim().isNotEmpty;
+  final next =
+      requested ??
+      (currentTagged
+          ? AppVersion(
+              major: current.major,
+              minor: current.minor,
+              patch: current.patch + 1,
+            )
+          : current);
+  if (next.compareTo(current) < 0) {
+    throw _ReleaseError('refusing version downgrade');
+  }
+  final nextCode = next.versionCode;
+  final tag = 'v$next';
+  if ((await _git('tag', ['--list', tag])).trim().isNotEmpty) {
+    throw _ReleaseError('tag $tag already exists locally — never retag');
+  }
+  if (!noPush) {
+    final remote = await _git('ls-remote', ['origin', 'refs/tags/$tag']);
+    if (remote.trim().isNotEmpty) {
+      throw _ReleaseError('remote tag already exists: $tag');
+    }
   }
   final versionName = next.toString();
   final versionFull = '$versionName+$nextCode';
 
   // ── Commit ─────────────────────────────────────────────────────────────
-  final addPaths = [...appChanges, 'pubspec.yaml'];
-  await _git('add', addPaths);
+  _writePubspec(pubspec, versionFull);
+  final paths = {
+    ...appChanges,
+    'pubspec.yaml',
+  }.map((p) => ':(literal)$p').toList();
+  await _git('add', ['--', ...paths]);
   final subject = messageOverride?.isNotEmpty == true
       ? messageOverride!
       : _defaultSubject(appChanges);
-  final commitArgs = ['-m', subject, '-m', _coAuthorTrailer];
+  final commitArgs = [
+    '-m',
+    subject,
+    '-m',
+    _coAuthorTrailer,
+    '--only',
+    '--',
+    ...paths,
+  ];
   await _git('commit', commitArgs);
   stdout.writeln('committed: $subject');
 
   // ── Tag ────────────────────────────────────────────────────────────────
-  final tag = 'v$versionName';
-  final localTag = await _git('tag', ['--list', tag]);
-  if (localTag.trim().isNotEmpty) {
-    throw _ReleaseError('tag $tag already exists locally — never retag');
-  }
   await _git('tag', ['-a', tag, '-m', 'Release $versionName']);
   stdout.writeln('tagged: $tag');
 
@@ -157,14 +177,20 @@ Future<void> _run({
     stdout.writeln('--no-push: commit and tag created locally; push manually');
     return;
   }
-  await _git('push', ['origin', 'HEAD']);
-  await _git('push', ['origin', tag]);
+  await _git('push', [
+    '--atomic',
+    'origin',
+    'HEAD:refs/heads/main',
+    'refs/tags/$tag',
+  ]);
   stdout.writeln('pushed main and $tag');
 
   stdout.writeln('VERSION=$versionFull');
   stdout.writeln('VERSION_NAME=$versionName');
   stdout.writeln('TAG=$tag');
-  stdout.writeln('CI: waiting for .github/workflows/release.yml to pick up $tag');
+  stdout.writeln(
+    'CI: waiting for .github/workflows/release.yml to pick up $tag',
+  );
 }
 
 String _defaultSubject(List<String> changedPaths) {
@@ -174,10 +200,9 @@ String _defaultSubject(List<String> changedPaths) {
     (f) => f.contains('/services/') || f.contains('_test.dart'),
   );
   final scope = changedPaths
-      .map((f) => f.split('/').firstWhere(
-            (p) => p.isNotEmpty,
-            orElse: () => '',
-          ))
+      .map(
+        (f) => f.split('/').firstWhere((p) => p.isNotEmpty, orElse: () => ''),
+      )
       .toSet()
       .where((s) => s.isNotEmpty)
       .join(',');
@@ -212,18 +237,31 @@ void _writePubspec(File pubspec, String version) {
   pubspec.writeAsStringSync(updated);
 }
 
-/// Strips the two-character status prefix (and possible C-style quotes) from
-/// a `git status --porcelain` line, returning the raw path.
-String _porcelainPath(String line) {
-  var path = line.length >= 3 ? line.substring(3) : line;
-  path = path.trim();
-  if (path.startsWith('"') && path.endsWith('"') && path.length >= 2) {
-    path = path.substring(1, path.length - 1);
+AppVersion? requestedVersion(List<String> args) {
+  final options = args.where((a) => a.startsWith('--version')).toList();
+  if (options.isEmpty) return null;
+  if (options.length != 1 || !options.single.startsWith('--version=')) {
+    throw const FormatException('use --version=X.Y.Z');
   }
-  return path;
+  final raw = options.single.substring('--version='.length);
+  final version = AppVersion.parse(raw);
+  if (version.toString() != raw) {
+    throw const FormatException('use canonical X.Y.Z');
+  }
+  return version;
 }
 
-bool _isUnrelatedPath(String path) {
+// Preserve the two status columns, spaces and UTF-8 filenames.
+Future<List<String>> releasePaths() async {
+  final status = await _git('status', ['--porcelain=v1', '-z', '--no-renames']);
+  return status
+      .split('\x00')
+      .where((s) => s.length > 3)
+      .map((s) => s.substring(3))
+      .toList();
+}
+
+bool isUnrelatedPath(String path) {
   return path.startsWith('.commandcode/') ||
       path.startsWith('.playwright-cli/') ||
       path.startsWith('output/') ||
@@ -241,7 +279,10 @@ bool _isUnrelatedPath(String path) {
 }
 
 Future<String> _git(String command, List<String> args) async {
-  final result = await Process.run('git', [command, ...args]);
+  final result = await Process.run('git', [
+    command,
+    ...args,
+  ], stdoutEncoding: utf8);
   if (result.exitCode != 0) {
     throw _ReleaseError(
       'git $command failed: ${(result.stderr as String).trim()}',

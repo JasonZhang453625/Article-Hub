@@ -50,21 +50,21 @@ App 的业务 API 已部署在 `https://api.memora.wang`，但 APK 下载源是�
 1. 将脚本安装为服务器命令：
 
    ```bash
-   sudo install -m 0755 -o memora-deploy -g memora-deploy \
-     deploy/memora-publish-apk /opt/memora-apk/memora-publish-apk
+   sudo install -D -m 0755 -o root -g root \
+     deploy/memora-publish-apk /usr/local/libexec/memora-publish-apk
    ```
-   正常发布时，GitHub Actions 会在 staging 前自动同步这份脚本，避免服务器脚本与仓库漂移。
-2. 将 `/opt/memora-apk` 所有权授予发布用户。
-3. 确保服务器安装 `bash`、`jq`、`sha256sum` 和 `stat`。
+   上线脚本前先运行 `bash deploy/test-publisher.sh`。部署身份只读取和执行脚本。发布时会比对服务器和仓库脚本的 SHA-256，版本不同就停止，管理员核对后再安装。
+2. 授予发布用户 `/opt/memora-apk/android` 和其暂存目录的写入权限。
+3. 确保服务器安装 `bash`、`jq`、`sha256sum`、`stat`、`rsync` 和 `flock`。
 4. 只给该用户写入 APK 目录所需的权限，不授予应用数据库、环境变量或业务日志权限。
 5. 将发布 SSH 公钥加入该用户的 `authorized_keys`。
 
-发布命令分为三个阶段：
+`prepare` 首次运行时从最新 APK 复制独立文件作为差量传输的基础。重试保留之前的进度。`verify` 和 `activate` 分别校验完整文件，激活时加锁并拒绝回退。以下命令仅展示接口。
 
 ```bash
-/opt/memora-apk/memora-publish-apk prepare 2.1.6
-/opt/memora-apk/memora-publish-apk verify 2.1.6 SHA256 SIZE
-/opt/memora-apk/memora-publish-apk activate 2.1.6 SHA256 SIZE
+/usr/local/libexec/memora-publish-apk prepare 2.1.6
+/usr/local/libexec/memora-publish-apk verify 2.1.6 SHA256 SIZE
+/usr/local/libexec/memora-publish-apk activate 2.1.6 SHA256 SIZE
 ```
 
 GitHub Release 发布前只执行 `prepare` 和 `verify`。GitHub Release 成功公开后才执行 `activate`，因此失败的上传不会替换当前下载版本。
