@@ -43,10 +43,10 @@ class AiSummaryResult {
 
 /// Common interface for LLM completion providers.
 ///
-/// [AiService] implements the BYOK path (client talks directly to the user's
-/// configured OpenAI-compatible provider). [HostedAiService] implements the
-/// hosted path (client talks to the Memora backend, which proxies to its own
-/// model credentials). Pipeline stages and RAG only depend on this interface.
+/// [HostedAiService] implements the Memora backend gateway (client talks to
+/// the Memora backend with the user's account session). [AiService] provides
+/// the underlying OpenAI-compatible HTTP transport used by [HostedAiService].
+/// Pipeline stages and RAG depend on this interface.
 abstract interface class AiGateway {
   bool get isConfigured;
 

@@ -30,7 +30,7 @@ void main() {
           '生成摘要失败：模型未返回有效结果，请重试。',
       'summary: provider_invalid_output': '生成摘要失败：模型未返回有效结果，请重试。',
       'summary: hosted_task_auth_expired': '生成摘要失败：登录或认证已失效，请重新登录后重试。',
-      'summary: AI not configured': '生成摘要失败：相关服务尚未配置，请先检查 AI 设置。',
+      'summary: AI not configured': '生成摘要失败：AI 服务暂不可用，请确认已登录账号后重试。',
       'summary: provider_auth_failed': '生成摘要失败：AI 服务配置异常，请稍后重试或联系管理员。',
       'summary: hosted_task_request_too_large': '生成摘要失败：内容过长，已超出服务限制。',
       'summary: task_observation_timeout': '生成摘要失败：服务响应超时，请稍后重试。',
@@ -46,7 +46,7 @@ void main() {
       'image_understanding: attachment_changed': '识别图片失败：图片内容已发生变化，请重新添加后重试。',
       'queue: SocketException: connection reset': '处理队列失败：网络连接失败，请检查网络后重试。',
       'summary: unexpected provider detail':
-          '生成摘要失败：任务未完成，请重试；若反复失败，请检查网络和 AI 设置。',
+          '生成摘要失败：任务未完成，请重试；若反复失败，请检查网络和账号登录状态。',
     };
     for (final entry in cases.entries) {
       expect(localizedProcessingError(zh, entry.key), entry.value);

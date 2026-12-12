@@ -67,34 +67,26 @@ void main() {
   });
 
   test(
-    'legacy account settings cannot overwrite device provider keys',
+    'legacy account settings payloads with provider keys are sanitized and applied',
     () async {
       final settingsBox = await Hive.openBox<AppSettings>('app_settings');
-      await settingsBox.put(
-        'settings',
-        AppSettings(
-          aiApiKey: 'sk-local-ai',
-          chatAiApiKey: 'sk-local-chat',
-          imageAiApiKey: 'sk-local-image',
-          embeddingApiKey: 'sk-local-embedding',
-          tavilyApiKey: 'tvly-local',
-        ),
-      );
+      await settingsBox.put('settings', AppSettings(fontSize: 14));
 
-      final incoming = AppSettings(
-        fontSize: 18,
-        aiBaseUrl: 'https://ai.example',
-        aiApiKey: 'sk-remote-ai',
-        chatAiApiKey: 'sk-remote-chat',
-        imageAiApiKey: 'sk-remote-image',
-        embeddingApiKey: 'sk-remote-embedding',
-        tavilyApiKey: 'tvly-remote',
-      );
       final result = await applier.applyEvents([
         _plainEvent(
           collection: SyncCollections.appSettings,
           itemId: 'settings',
-          payload: {'schemaVersion': 1, ...incoming.toBackupJson()},
+          payload: {
+            'schemaVersion': 1,
+            'fontSize': 18,
+            'hostedChatModel': 'deepseek-v4-flash',
+            'aiBaseUrl': 'https://ai.example',
+            'aiApiKey': 'sk-remote-ai',
+            'chatAiApiKey': 'sk-remote-chat',
+            'imageAiApiKey': 'sk-remote-image',
+            'embeddingApiKey': 'sk-remote-embedding',
+            'tavilyApiKey': 'tvly-remote',
+          },
           accountId: 'user-1',
         ),
       ], accountId: 'user-1');
@@ -102,72 +94,9 @@ void main() {
 
       final restored = settingsBox.get('settings')!;
       expect(restored.fontSize, 18);
-      expect(restored.aiBaseUrl, 'https://ai.example');
-      expect(restored.aiApiKey, 'sk-local-ai');
-      expect(restored.chatAiApiKey, 'sk-local-chat');
-      expect(restored.imageAiApiKey, 'sk-local-image');
-      expect(restored.embeddingApiKey, 'sk-local-embedding');
-      expect(restored.tavilyApiKey, 'tvly-local');
-    },
-  );
-
-  test('legacy plaintext settings without keys preserve local keys', () async {
-    final settingsBox = await Hive.openBox<AppSettings>('app_settings');
-    await settingsBox.put(
-      'settings',
-      AppSettings(
-        aiApiKey: 'sk-local-ai',
-        chatAiApiKey: 'sk-local-chat',
-        imageAiApiKey: 'sk-local-image',
-        embeddingApiKey: 'sk-local-embedding',
-        tavilyApiKey: 'tvly-local',
-      ),
-    );
-
-    final incoming = AppSettings(fontSize: 17, aiBaseUrl: 'https://legacy.ai');
-    await applier.applyEvents([
-      _plainEvent(
-        collection: SyncCollections.appSettings,
-        itemId: 'settings',
-        payload: incoming.toJson(),
-      ),
-    ]);
-
-    final restored = settingsBox.get('settings')!;
-    expect(restored.fontSize, 17);
-    expect(restored.aiApiKey, 'sk-local-ai');
-    expect(restored.chatAiApiKey, 'sk-local-chat');
-    expect(restored.imageAiApiKey, 'sk-local-image');
-    expect(restored.embeddingApiKey, 'sk-local-embedding');
-    expect(restored.tavilyApiKey, 'tvly-local');
-  });
-
-  test(
-    'legacy settings keys are discarded without local credentials',
-    () async {
-      final settingsBox = await Hive.openBox<AppSettings>('app_settings');
-      await applier.applyEvents([
-        _plainEvent(
-          collection: SyncCollections.appSettings,
-          itemId: 'settings',
-          payload: {
-            'fontSize': 19,
-            'aiApiKey': 'sk-remote-ai',
-            'chatAiApiKey': 'sk-remote-chat',
-            'imageAiApiKey': 'sk-remote-image',
-            'embeddingApiKey': 'sk-remote-embedding',
-            'tavilyApiKey': 'tvly-remote',
-          },
-        ),
-      ]);
-
-      final restored = settingsBox.get('settings')!;
-      expect(restored.fontSize, 19);
-      expect(restored.aiApiKey, isEmpty);
-      expect(restored.chatAiApiKey, isEmpty);
-      expect(restored.imageAiApiKey, isEmpty);
-      expect(restored.embeddingApiKey, isEmpty);
-      expect(restored.tavilyApiKey, isEmpty);
+      expect(restored.hostedChatModel, 'deepseek-v4-flash');
+      expect(restored.toJson().toString(), isNot(contains('sk-remote')));
+      expect(restored.toJson().toString(), isNot(contains('tvly-remote')));
     },
   );
 
@@ -175,7 +104,7 @@ void main() {
     final settingsBox = await Hive.openBox<AppSettings>('app_settings');
     await settingsBox.put(
       'settings',
-      AppSettings(fontSize: 21, aiApiKey: 'sk-local-ai'),
+      AppSettings(fontSize: 21, hostedAiModel: 'deepseek-v4-flash'),
     );
 
     final result = await applier.applyEvents([
@@ -188,7 +117,7 @@ void main() {
 
     expect(result.applied, 1);
     expect(settingsBox.get('settings')?.fontSize, 21);
-    expect(settingsBox.get('settings')?.aiApiKey, 'sk-local-ai');
+    expect(settingsBox.get('settings')?.hostedAiModel, 'deepseek-v4-flash');
   });
 
   test(

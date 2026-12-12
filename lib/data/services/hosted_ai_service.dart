@@ -24,7 +24,7 @@ enum HostedAiPurpose {
 ///
 /// Legacy chat completion still uses the purpose-specific compatible route.
 /// Summary, query rewrite, tags, and folder selection use immutable protocol-
-/// v4 task profiles through [HostedTaskGateway]; BYOK remains on [AiService].
+/// v4 task profiles through [HostedTaskGateway].
 class HostedAiService implements AiGateway, MultimodalAiGateway {
   static const int _taskChunkSize = 12000;
 
@@ -151,7 +151,7 @@ class HostedAiService implements AiGateway, MultimodalAiGateway {
     );
   }
 
-  /// Protocol-v4 hosted summary path. BYOK callers keep using [AiService].
+  /// Protocol-v4 hosted summary path.
   Future<AiSummaryResult> summarizeWithTitleTask(
     String title,
     String content, {

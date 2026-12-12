@@ -472,15 +472,7 @@ class SyncApplyService {
       case SyncCollections.appSettings:
         final incoming = AppSettings.fromJson(payload);
         final box = await Hive.openBox<AppSettings>(_settingsBoxName);
-        final current = box.get(_settingsKey);
-        final merged = incoming.copyWith(
-          aiApiKey: current?.aiApiKey ?? '',
-          chatAiApiKey: current?.chatAiApiKey ?? '',
-          imageAiApiKey: current?.imageAiApiKey ?? '',
-          embeddingApiKey: current?.embeddingApiKey ?? '',
-          tavilyApiKey: current?.tavilyApiKey ?? '',
-        );
-        await box.put(_settingsKey, merged);
+        await box.put(_settingsKey, incoming);
         return;
       default:
         throw SyncApplyException('Unsupported sync collection: $collection.');

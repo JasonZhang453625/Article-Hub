@@ -46,9 +46,9 @@ flutter build apk --debug               # 本地调试包
 - 状态管理使用 Riverpod，路由使用 `go_router`；功能界面位于 `lib/features/`，模型、仓库和服务位于 `lib/data/`，共享状态与组件位于 `lib/shared/`。
 - `lib/config/backend_config.dart` 默认使用 `https://api.memora.wang`，可通过 `--dart-define=MEMORA_API_BASE_URL=...` 覆盖。
 - 来源枚举在 `lib/data/models/source_platform.dart`，目前为 9 类网页来源加本地来源；来源识别不代表每个平台都能稳定提取正文。
-- 自备密钥（BYOK）模式直连用户配置的兼容服务；托管（Hosted）模式经后端运行。当前托管聊天请求为协议 v4、`memora.chat@2`，使用持久化 `/ai/runs` 与 SSE 恢复。模型、工具和附件能力以 `/ai/capabilities` 及客户端校验为准，优先于模型名称推断。
+- AI 能力统一经由 Memora 后端托管提供，客户端不再支持本地 BYOK 或第三方 API Key 配置；用户仅在「设置 → AI 模型」中选择后端提供的对话、摘要与识图模型。当前托管聊天请求为协议 v4、`memora.chat@2`，使用持久化 `/ai/runs` 与 SSE 恢复。模型、工具和附件能力以 `/ai/capabilities` 及客户端校验为准，优先于模型名称推断。
 - 同步协议为 v3，与聊天协议版本分开。本地修改进入持久化发送队列（outbox），通过服务端版本和客户端基线副本（shadow）处理冲突。同步经 HTTPS 传输，当前不是端到端加密。
-- Provider API Key 不进入账号同步；用户主动导出的完整 JSON 备份包含 Key。向量索引是本地可重建数据，不进入核心备份。
+- 客户端不再存储第三方 Provider API Key（`SyncPayloadPolicy` 保留对历史遗留密钥字段的防御性过滤）；向量索引是本地可重建数据，不进入核心备份。
 
 ### 存储兼容
 
@@ -73,7 +73,7 @@ Hive 使用手写 `TypeAdapter`。已有类型编号和字段编号保持稳定�
 - 知识化依次处理元数据、正文、记忆、标签和文件夹，阶段状态写入 Hive。进程中断后可恢复已持久化状态，但未完成请求或内存缓存不会保留；正文缓存丢失后可能重新提取。
 - `_contentCache` 仅作临时正文缓存，不把抓取正文写入用户备注 `notes`。
 - `ProcessingQueueHost` 在前台恢复和托管能力就绪时唤醒队列；重试应保留队列串行调度，并通过 `ProcessingPipeline.prepareRetry()` 处理失败的托管任务绑定。
-- 托管 v4 文件夹任务写入 `suggestedFolderId` 待用户确认；BYOK 可直接归类或创建文件夹。修改时保留这一区别，除非任务明确调整产品行为。
+- 托管 v4 文件夹任务写入 `suggestedFolderId` 待用户确认。
 
 ## 后端与跨组件修改
 

@@ -1,8 +1,8 @@
 /// Central policy for data that may cross or support the account-sync
 /// boundary.
 ///
-/// Provider credentials remain device-local. Explicit local backups use a
-/// separate serialization path and are intentionally outside this policy.
+/// Legacy BYOK provider secret keys are defensively stripped if present in
+/// historical sync events or payloads from older clients.
 class SyncPayloadPolicy {
   static const String appSettingsCollection = 'app_settings';
 

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import '../../shared/utils/app_log.dart';
 import 'dart:developer' as developer;
 import 'dart:io';
@@ -8,8 +7,6 @@ import '../models/passage.dart';
 import '../models/settings.dart';
 import '../models/folder.dart';
 import '../../shared/providers/article_providers.dart';
-import '../../shared/providers/settings_providers.dart';
-import 'ai_service.dart';
 import 'attachment_store.dart';
 import 'content_extractor.dart';
 import 'embedding_service.dart';
@@ -19,9 +16,7 @@ import 'index_service.dart';
 import 'image_understanding_service.dart';
 import 'local_file_importer.dart';
 import 'metadata_service.dart';
-
 import 'page_loader.dart';
-import 'prompt_service.dart';
 
 /// Orchestrates the sequential processing of an Article through all
 /// knowledge-ification stages: metadata → content → summary → tags → folder.
@@ -50,9 +45,7 @@ class ProcessingPipeline {
   final ContentExtractor _extractor;
   final EmbeddingService? _embedding;
   final IndexService? _index;
-  final Future<Folder?> Function(String name)? _createFolder;
-  final PromptService _prompts;
-  final AiGateway? _aiGateway;
+  final HostedAiService? _aiGateway;
   final ImageUnderstandingGateway? _imageUnderstanding;
   final AttachmentStore _attachments;
 
@@ -76,9 +69,7 @@ class ProcessingPipeline {
     ContentExtractor? extractor,
     EmbeddingService? embedding,
     IndexService? index,
-    Future<Folder?> Function(String name)? createFolder,
-    PromptService? promptService,
-    AiGateway? aiGateway,
+    HostedAiService? aiGateway,
     ImageUnderstandingGateway? imageUnderstanding,
     AttachmentStore? attachmentStore,
   }) : _articles = articles,
@@ -88,8 +79,6 @@ class ProcessingPipeline {
        _extractor = extractor ?? ContentExtractor(),
        _embedding = embedding,
        _index = index,
-       _createFolder = createFolder,
-       _prompts = promptService ?? PromptService(),
        _aiGateway = aiGateway,
        _imageUnderstanding = imageUnderstanding,
        _attachments = attachmentStore ?? AttachmentStore();
@@ -140,20 +129,14 @@ class ProcessingPipeline {
       await _notifyStage(current, ProcessingStage.summary);
     }
 
-    // Hosted summary.final returns memory only, so its dedicated tags stage is
-    // the sole memory.tags call. BYOK summaries still include tags directly.
-    if (current.memory?.kind == MemoryKind.aiMemory &&
-        _aiGateway is! HostedAiService) {
-      await _notifyStage(current, ProcessingStage.tags);
-    } else {
-      current = await _stageTags(current);
-      if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.saveProgress(current);
-        return current;
-      }
+    // Stage 4: Tag generation (dedicated hosted memory.tags task)
+    current = await _stageTags(current);
+    if (current.processingStatus == ProcessingStatus.failed) {
+      await _articles.saveProgress(current);
+      return current;
     }
 
-    // Stage 5: Folder suggestion (auto-classifies to folderId, non-fatal)
+    // Stage 5: Folder suggestion (writes suggestedFolderId for confirmation)
     current = await _stageFolderSuggestion(current);
     if (current.processingStatus == ProcessingStatus.failed) {
       await _articles.saveProgress(current);
@@ -213,15 +196,10 @@ class ProcessingPipeline {
     );
     await _articles.saveProgress(current);
 
-    // Hosted summary.final returns memory only. BYOK summaries still include
-    // tags directly in their structured response.
-    if (current.memory?.kind != MemoryKind.aiMemory ||
-        _aiGateway is HostedAiService) {
-      current = await _stageTags(current);
-      if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.saveProgress(current);
-        return current;
-      }
+    current = await _stageTags(current);
+    if (current.processingStatus == ProcessingStatus.failed) {
+      await _articles.saveProgress(current);
+      return current;
     }
     current = await _stageFolderSuggestion(current);
     if (current.processingStatus == ProcessingStatus.failed) {
@@ -254,7 +232,7 @@ class ProcessingPipeline {
   Future<Article> prepareRetry(Article article) async {
     var generation = article.hostedTaskGeneration;
     final ai = _aiGateway;
-    if (ai is HostedAiService && generation != null) {
+    if (ai != null && generation != null) {
       try {
         final replayable = await ai.hasReplayableTaskGeneration(
           articleId: article.id,
@@ -480,15 +458,10 @@ class ProcessingPipeline {
       }
     }
 
-    // Hosted summary.final returns memory only. BYOK summaries still include
-    // tags directly in their structured response.
-    if (current.memory?.kind != MemoryKind.aiMemory ||
-        _aiGateway is HostedAiService) {
-      current = await _stageTags(current);
-      if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.saveProgress(current);
-        return current;
-      }
+    current = await _stageTags(current);
+    if (current.processingStatus == ProcessingStatus.failed) {
+      await _articles.saveProgress(current);
+      return current;
     }
 
     // Stage 5: Folder suggestion
@@ -570,7 +543,6 @@ class ProcessingPipeline {
       return _fail(article, 'summary', 'AI not configured');
     }
 
-    final langHint = aiLanguagePrompt(settings.languageIndex);
     final taskLanguage = hostedTaskSummaryLanguageForIndex(
       settings.languageIndex,
     );
@@ -585,28 +557,19 @@ class ProcessingPipeline {
         );
       }
 
-      late final AiSummaryResult result;
-      if (ai is HostedAiService) {
-        final operation = await _hostedOperation(
-          article: article,
-          stage: 'summary',
-          model: ai.model,
-          language: taskLanguage.wireName,
-        );
-        result = await ai.summarizeWithTitleTask(
-          article.title,
-          cachedContent,
-          language: taskLanguage,
-          operationKey: operation.key,
-          operation: operation.context,
-        );
-      } else {
-        result = await ai.summarizeWithTitle(
-          article.title,
-          cachedContent,
-          languageHint: langHint,
-        );
-      }
+      final operation = await _hostedOperation(
+        article: article,
+        stage: 'summary',
+        model: ai.model,
+        language: taskLanguage.wireName,
+      );
+      final result = await ai.summarizeWithTitleTask(
+        article.title,
+        cachedContent,
+        language: taskLanguage,
+        operationKey: operation.key,
+        operation: operation.context,
+      );
 
       if (result.memory == null ||
           result.memory!.toRetrievalText().trim().isEmpty) {
@@ -627,26 +590,18 @@ class ProcessingPipeline {
         }
       }
 
-      final isHosted = ai is HostedAiService;
       final generatedMemory = result.memory!.withGeneration(
         MemoryGeneration(
           method: 'llm',
-          provider: isHosted
-              ? 'memora-hosted'
-              : _providerLabel(settings.aiBaseUrl),
-          model: isHosted ? ai.model : settings.aiModel,
-          promptVersion: isHosted ? 'pi-summary-v1' : 'full_summary_v1',
+          provider: 'memora-hosted',
+          model: ai.model,
+          promptVersion: 'pi-summary-v1',
           generatedAt: DateTime.now(),
         ),
       );
       return article.copyWith(
         title: newTitle ?? article.title,
-        // Hosted summary.final contains memory only; preserve the current set
-        // for the dedicated tags stage to merge. BYOK keeps its legacy
-        // structured summary-and-tags response.
-        tags: isHosted
-            ? article.tags
-            : {...article.tags, ...result.tags}.toList(),
+        tags: article.tags,
         summary: Article.clearValue,
         memory: generatedMemory,
         isFullText: false,
@@ -692,57 +647,27 @@ class ProcessingPipeline {
 
   Future<List<String>> _generateTags(Article article, String summary) async {
     final ai = _aiGateway!;
-    final settings = _settings;
-    if (ai is HostedAiService && settings != null) {
-      final language = hostedTaskSummaryLanguageForIndex(
-        settings.languageIndex,
-      );
-      final operation = await _hostedOperation(
-        article: article,
-        stage: 'tags',
-        model: ai.model,
-        language: language.wireName,
-      );
-      return ai.generateTagsTask(
-        title: article.title,
-        summary: summary,
-        content: summary,
-        existingTags: article.tags,
-        language: language,
-        operationKey: operation.key,
-        operation: operation.context,
-      );
-    }
-
-    final tagSystem = await _prompts.load('tags/system.txt');
-    final tagPrompt = await _prompts.load('tags/user_prompt.txt');
-
-    final response = await ai.chat(
-      systemPrompt: tagSystem,
-      userMessage: '$tagPrompt\n\nTitle: ${article.title}\n\nSummary: $summary',
-      temperature: 0.3,
-      maxTokens: 200,
+    final settings = _settings!;
+    final language = hostedTaskSummaryLanguageForIndex(settings.languageIndex);
+    final operation = await _hostedOperation(
+      article: article,
+      stage: 'tags',
+      model: ai.model,
+      language: language.wireName,
     );
-    if (response == null) return [];
-
-    // Try to extract a JSON array from the response.
-    final text = response.trim();
-    final start = text.indexOf('[');
-    final end = text.lastIndexOf(']');
-    if (start == -1 || end == -1 || end <= start) return [];
-
-    try {
-      final decoded = jsonDecode(text.substring(start, end + 1));
-      if (decoded is List) {
-        return decoded.whereType<String>().take(5).toList();
-      }
-    } catch (_) {}
-    return [];
+    return ai.generateTagsTask(
+      title: article.title,
+      summary: summary,
+      content: summary,
+      existingTags: article.tags,
+      language: language,
+      operationKey: operation.key,
+      operation: operation.context,
+    );
   }
 
   /// Stage 5: Ask AI to suggest the best matching folder. Protocol-v4 hosted
-  /// tasks write [Article.suggestedFolderId] for user confirmation; the BYOK
-  /// legacy path retains its existing direct-classification behavior.
+  /// tasks write [Article.suggestedFolderId] for user confirmation.
   Future<Article> _stageFolderSuggestion(Article article) async {
     final live = await _notifyStage(article, ProcessingStage.folderSuggestion);
     if (live == null && !article.url.startsWith('memora://chat/')) {
@@ -759,111 +684,41 @@ class ProcessingPipeline {
     }
 
     try {
-      if (ai is HostedAiService) {
-        final language = hostedTaskSummaryLanguageForIndex(
-          settings.languageIndex,
-        );
-        final operation = await _hostedOperation(
-          article: article,
-          stage: 'folder',
-          model: ai.model,
-          language: language.wireName,
-        );
-        final selectedId = await ai.suggestFolderTask(
-          title: article.title,
-          summary: _truncateForAi(article.retrievalText),
-          tags: article.tags,
-          folders: _folders
-              .map(
-                (folder) =>
-                    HostedTaskFolderCandidate(id: folder.id, name: folder.name),
-              )
-              .toList(growable: false),
-          language: language,
-          operationKey: operation.key,
-          operation: operation.context,
-        );
-        if (selectedId == null) {
-          return article.copyWith(suggestedFolderId: Article.clearValue);
-        }
-        final selected = _folders.where((folder) => folder.id == selectedId);
-        if (selected.isEmpty) {
-          developer.log(
-            'folder suggestion: hosted task returned an unknown folder id',
-            name: 'memora.pipeline',
-          );
-          return article;
-        }
-        return article.copyWith(suggestedFolderId: selected.first.id);
-      }
-
-      if (article.folderId != null || live?.folderId != null) return article;
-      final folderNames = _folders.map((f) => f.name).toList();
-      developer.log(
-        'folder suggestion: ${folderNames.length} folders available',
-        name: 'memora.pipeline',
+      final language = hostedTaskSummaryLanguageForIndex(
+        settings.languageIndex,
       );
-
-      if (folderNames.isEmpty && _createFolder == null) {
+      final operation = await _hostedOperation(
+        article: article,
+        stage: 'folder',
+        model: ai.model,
+        language: language.wireName,
+      );
+      final selectedId = await ai.suggestFolderTask(
+        title: article.title,
+        summary: _truncateForAi(article.retrievalText),
+        tags: article.tags,
+        folders: _folders
+            .map(
+              (folder) =>
+                  HostedTaskFolderCandidate(id: folder.id, name: folder.name),
+            )
+            .toList(growable: false),
+        language: language,
+        operationKey: operation.key,
+        operation: operation.context,
+      );
+      if (selectedId == null) {
+        return article.copyWith(suggestedFolderId: Article.clearValue);
+      }
+      final selected = _folders.where((folder) => folder.id == selectedId);
+      if (selected.isEmpty) {
         developer.log(
-          'folder suggestion: skipped (no folders and cannot create)',
+          'folder suggestion: hosted task returned an unknown folder id',
           name: 'memora.pipeline',
         );
         return article;
       }
-
-      final suggested = await _suggestFolder(
-        article.title,
-        _truncateForAi(article.retrievalText),
-        folderNames,
-      );
-      developer.log(
-        'folder suggestion: AI returned "$suggested"',
-        name: 'memora.pipeline',
-      );
-
-      if (suggested == null) {
-        developer.log(
-          'folder suggestion: AI returned null/none',
-          name: 'memora.pipeline',
-        );
-        return article;
-      }
-
-      // Match the suggested name back to a folder ID (case-insensitive).
-      final match = _folders
-          .where((f) => f.name.toLowerCase() == suggested.toLowerCase())
-          .firstOrNull;
-      if (match != null) {
-        developer.log(
-          'folder suggestion: matched existing folder "${match.name}"',
-          name: 'memora.pipeline',
-        );
-        return article.copyWith(folderId: match.id);
-      }
-
-      // No existing folder matched — create a new one if possible.
-      if (_createFolder != null) {
-        developer.log(
-          'folder suggestion: creating new folder "$suggested"',
-          name: 'memora.pipeline',
-        );
-        final newFolder = await _createFolder(suggested);
-        if (newFolder != null) {
-          _folders.add(newFolder);
-          developer.log(
-            'folder suggestion: created and assigned folder "${newFolder.name}"',
-            name: 'memora.pipeline',
-          );
-          return article.copyWith(folderId: newFolder.id);
-        } else {
-          developer.log(
-            'folder suggestion: folder creation failed',
-            name: 'memora.pipeline',
-          );
-        }
-      }
-      return article;
+      return article.copyWith(suggestedFolderId: selected.first.id);
     } catch (e) {
       if (e is HostedTaskRunException && e.retryable) {
         return _fail(article, 'folder', e);
@@ -871,64 +726,6 @@ class ProcessingPipeline {
       developer.log('folder suggestion failed: $e', name: 'memora.pipeline');
       return article;
     }
-  }
-
-  Future<String?> _suggestFolder(
-    String title,
-    String summary,
-    List<String> folderNames,
-  ) async {
-    final ai = _aiGateway!;
-
-    final systemPrompt = folderNames.isEmpty
-        ? await _prompts.load('folder/system_no_folders.txt')
-        : await _prompts.load('folder/system_with_folders.txt');
-
-    // Few-shot: prime the model with one example so it imitates the format
-    // and stops returning "null"/"none" on weak models like gpt-4o-mini.
-    final history = <Map<String, String>>[
-      {
-        'role': 'user',
-        'content':
-            'Title: Introduction to Neural Networks\n\nSummary: Explains how '
-            'neural networks learn through backpropagation and gradient descent.\n\n'
-            'Folder name:',
-      },
-      {
-        'role': 'assistant',
-        'content': folderNames.contains('AI') ? 'AI' : 'Machine Learning',
-      },
-    ];
-
-    final userMessage = jsonEncode({
-      'title': title,
-      'summary': summary,
-      'available_folders': folderNames,
-    });
-    final response = await ai.chat(
-      systemPrompt: systemPrompt,
-      userMessage: userMessage,
-      history: history,
-      temperature: 0.3,
-      maxTokens: 500,
-    );
-    if (response == null) return null;
-    developer.log(
-      'folder suggestion: raw AI response = "$response"',
-      name: 'memora.pipeline',
-    );
-
-    // Strip reasoning-model thinking tags (DeepSeek-R1 style).
-    final stripped = response
-        .replaceAll(RegExp(r'<think>.*?</think>', dotAll: true), '')
-        .replaceAll(RegExp(r'<thinking>.*?</thinking>', dotAll: true), '')
-        .trim();
-
-    final cleaned = stripped.replaceAll(RegExp(r'''["'`.]'''), '');
-    if (cleaned.isEmpty) return null;
-    const placeholders = {'none', 'null', 'nil', 'n/a', 'na', 'undefined'};
-    if (placeholders.contains(cleaned.toLowerCase())) return null;
-    return cleaned;
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────
@@ -974,7 +771,7 @@ class ProcessingPipeline {
     String? generation,
   ) async {
     final ai = _aiGateway;
-    if (ai is! HostedAiService || generation == null) return;
+    if (ai == null || generation == null) return;
     try {
       // Article generation was already cleared and persisted. A cleanup
       // failure can leave only harmless orphan metadata, never a duplicate run.
@@ -1049,11 +846,6 @@ class ProcessingPipeline {
       processingError: msg,
       lastProcessedAt: DateTime.now(),
     );
-  }
-
-  String _providerLabel(String baseUrl) {
-    final host = Uri.tryParse(baseUrl)?.host.trim();
-    return host == null || host.isEmpty ? 'openai-compatible' : host;
   }
 
   String _imageUnderstandingLocale() {

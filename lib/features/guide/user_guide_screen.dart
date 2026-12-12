@@ -19,7 +19,7 @@ const _zhBody = '''
 ## 1. 登录，开始使用 AI
 点击首页搜索栏左侧的头像，进入账户页登录。登录后可使用云同步和 AI，AI 的可用额度以账户显示为准。有新版本时，头像的位置会显示更新下载按钮，账户仍可从「设置 → 账户」进入。
 
-你也可以先使用本地收藏和阅读；如果已有自己的 API Key，可以在设置中配置使用。
+你也可以先使用本地收藏和阅读；登录后可在「设置 → AI 模型」中切换不同场景使用的模型。
 
 ## 2. 添加第一条内容
 点击首页的「＋」，粘贴一条文章链接并保存。在 Android 上，也可以从其他应用分享链接到记忆海，或通过添加页导入支持的本地文件。
@@ -41,7 +41,7 @@ Memora helps you collect useful content, turn it into memories, and find it when
 ## 1. Sign in to use AI
 Tap the avatar beside the home search field to open your account and sign in. Signing in gives access to cloud sync and AI, subject to the allowance shown in your account. When an update is available, a download button replaces the avatar. Your account remains accessible in Settings.
 
-You can start with local collection and reading, or configure your own API key in Settings.
+You can start with local collection and reading. After signing in, you can choose your preferred models in Settings → AI Models.
 
 ## 2. Add your first item
 Tap “+” on the home page, paste an article link, and save it. On Android, you can also share links from other apps to Memora or import supported local files from the add page.

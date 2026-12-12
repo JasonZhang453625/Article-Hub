@@ -31,7 +31,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
       _rebuildResult = null;
     });
     final embedding = ref.read(embeddingServiceProvider);
-    if (embedding == null) {
+    if (embedding == null || !embedding.isConfigured) {
       if (mounted) {
         setState(() {
           _rebuilding = false;

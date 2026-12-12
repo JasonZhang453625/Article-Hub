@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -24,11 +22,6 @@ class SettingsNotifier extends StateNotifier<AsyncValue<AppSettings>> {
   Box<AppSettings>? _box;
 
   SettingsNotifier(this._ref) : super(const AsyncValue.loading()) {
-    _ref.listen(authControllerProvider, (_, next) {
-      next.whenData((session) {
-        if (session == null) unawaited(_forceByokMode());
-      });
-    });
     _load();
   }
 
@@ -36,23 +29,17 @@ class SettingsNotifier extends StateNotifier<AsyncValue<AppSettings>> {
     await _ref.read(hiveInitProvider.future);
     _box ??= await Hive.openBox<AppSettings>(_boxName);
     var settings = _box!.get(_key) ?? AppSettings();
-    // Set first launch timestamp if not already set.
-    if (settings.firstLaunchMs == null) {
+    final migrateProviders = settings.hasLegacyProviderFields;
+    if (settings.firstLaunchMs == null || migrateProviders) {
       settings = settings.copyWith(
-        firstLaunchMs: DateTime.now().millisecondsSinceEpoch,
+        firstLaunchMs:
+            settings.firstLaunchMs ?? DateTime.now().millisecondsSinceEpoch,
       );
       await _box!.put(_key, settings);
+      // Hive appends updates. Remove obsolete frames without syncing a local migration.
+      if (migrateProviders) await _box!.compact();
     }
     state = AsyncValue.data(settings);
-    await _ref
-        .read(authControllerProvider)
-        .when(
-          data: (session) async {
-            if (session == null) await _forceByokMode();
-          },
-          error: (_, _) async {},
-          loading: () async {},
-        );
   }
 
   Future<void> _save(AppSettings settings) async {
@@ -94,88 +81,6 @@ class SettingsNotifier extends StateNotifier<AsyncValue<AppSettings>> {
     await _save(current.copyWith(clipboardDetectionEnabled: enabled));
   }
 
-  /// Persists the AI configuration (base URL, API key, model) to the local
-  /// Hive store. Account sync carries only the non-secret configuration.
-  Future<void> setAiConfig({
-    String? baseUrl,
-    String? apiKey,
-    String? model,
-  }) async {
-    final current = state.valueOrNull ?? AppSettings();
-    await _save(
-      current.copyWith(aiBaseUrl: baseUrl, aiApiKey: apiKey, aiModel: model),
-    );
-  }
-
-  Future<void> setChatAiConfig({
-    String? baseUrl,
-    String? apiKey,
-    String? model,
-  }) async {
-    final current = state.valueOrNull ?? AppSettings();
-    await _save(
-      current.copyWith(
-        chatAiBaseUrl: baseUrl,
-        chatAiApiKey: apiKey,
-        chatAiModel: model,
-      ),
-    );
-  }
-
-  Future<void> setImageAiConfig({
-    String? baseUrl,
-    String? apiKey,
-    String? model,
-  }) async {
-    final current = state.valueOrNull ?? AppSettings();
-    await _save(
-      current.copyWith(
-        imageAiBaseUrl: baseUrl,
-        imageAiApiKey: apiKey,
-        imageAiModel: model,
-      ),
-    );
-  }
-
-  Future<void> setEmbeddingConfig({
-    String? baseUrl,
-    String? apiKey,
-    String? model,
-  }) async {
-    final current = state.valueOrNull ?? AppSettings();
-    await _save(
-      current.copyWith(
-        embeddingBaseUrl: baseUrl,
-        embeddingApiKey: apiKey,
-        embeddingModel: model,
-      ),
-    );
-  }
-
-  /// Switches between BYOK (0) and hosted (1) AI provider modes and, for the
-  /// hosted mode, records the selected model id.
-  Future<void> setAiProviderMode(
-    int mode, {
-    String? hostedModel,
-    String? hostedChatModel,
-    String? hostedVisionModel,
-  }) async {
-    final current = state.valueOrNull ?? AppSettings();
-    final canUseHosted = mode == 1 && _ref.read(currentSessionProvider) != null;
-    await _save(
-      current.copyWith(
-        aiProviderMode: canUseHosted ? 1 : 0,
-        hostedAiModel: _hostedTextModel(hostedModel ?? current.hostedAiModel),
-        hostedChatModel: _hostedTextModel(
-          hostedChatModel ?? current.hostedChatModel,
-        ),
-        hostedVisionModel: _hostedVisionModel(
-          hostedVisionModel ?? current.hostedVisionModel,
-        ),
-      ),
-    );
-  }
-
   Future<void> setHostedAiModels({
     String? summaryModel,
     String? chatModel,
@@ -191,12 +96,6 @@ class SettingsNotifier extends StateNotifier<AsyncValue<AppSettings>> {
         ),
       ),
     );
-  }
-
-  Future<void> _forceByokMode() async {
-    final current = state.valueOrNull;
-    if (current == null || current.aiProviderMode == 0) return;
-    await _save(current.copyWith(aiProviderMode: 0));
   }
 
   String _hostedTextModel(String value) {
@@ -366,18 +265,13 @@ final clipboardDetectionEnabledProvider = Provider<bool>((ref) {
       .maybeWhen(data: (s) => s.clipboardDetectionEnabled, orElse: () => false);
 });
 
-/// True only when base URL, model, AND API key are all present. The key is
-/// stored locally on the device (see [AppSettings.aiApiKey]). Account sync
-/// deliberately excludes every provider credential; AI requests send it only
-/// to the provider selected by the user.
+/// True when the user is signed in and a backend model is selected.
 final aiConfiguredProvider = Provider<bool>((ref) {
+  if (ref.watch(currentSessionProvider) == null) return false;
   return ref
       .watch(settingsProvider)
       .maybeWhen(
-        data: (s) => s.aiProviderMode == 1
-            ? s.hostedAiModel.trim().isNotEmpty &&
-                  ref.watch(currentSessionProvider) != null
-            : s.aiBaseUrl.trim().isNotEmpty && s.aiApiKey.trim().isNotEmpty,
+        data: (s) => s.hostedAiModel.trim().isNotEmpty,
         orElse: () => false,
       );
 });

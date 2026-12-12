@@ -88,7 +88,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
                 NavTile(
-                  icon: Icons.api_rounded,
+                  icon: Icons.psychology_outlined,
                   title: s.apiConfig,
                   subtitle: s.apiConfigDesc,
                   cardColor: cardColor,

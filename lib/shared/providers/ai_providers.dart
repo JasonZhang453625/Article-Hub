@@ -5,9 +5,7 @@ import '../../data/models/ai_image_input.dart';
 import '../../data/models/ai_file_attachment_input.dart';
 import '../../data/models/ai_text_attachment_input.dart';
 import '../../data/models/settings.dart';
-import '../../data/services/ai_service.dart';
 import '../../data/services/agent_client_tool_store.dart';
-import '../../data/services/chat_model_capabilities.dart';
 import '../../data/services/conversation_feedback_service.dart';
 import '../../data/services/diagnostic_report_service.dart';
 import '../../data/services/embedding_service.dart';
@@ -29,11 +27,9 @@ import 'settings_providers.dart';
 final embeddingServiceProvider = Provider<EmbeddingService?>((ref) {
   final settings = ref.watch(settingsProvider).valueOrNull;
   if (settings == null) return null;
-  return EmbeddingService(
-    baseUrl: settings.effectiveEmbeddingBaseUrl,
-    apiKey: settings.effectiveEmbeddingApiKey,
-    model: settings.effectiveEmbeddingModel,
-  );
+  // Client-side BYOK embeddings have been removed; retrieval falls back to
+  // local keyword search until a backend embedding endpoint is introduced.
+  return EmbeddingService(baseUrl: '', apiKey: '', model: '');
 });
 
 final embeddingConfiguredProvider = Provider<bool>((ref) {
@@ -92,13 +88,9 @@ final diagnosticReportServiceProvider = Provider<DiagnosticReportService>((
   return service;
 });
 
-/// Effective hosted mode is account-bound. A persisted hosted preference is
-/// deliberately ignored while signed out, so every capability falls back to
-/// its BYOK configuration.
+/// Memora AI is exclusively account-bound and served through the backend.
 final hostedAiEnabledProvider = Provider<bool>((ref) {
-  final settings = ref.watch(settingsProvider).valueOrNull;
-  final session = ref.watch(currentSessionProvider);
-  return settings?.aiProviderMode == 1 && session != null;
+  return ref.watch(currentSessionProvider) != null;
 });
 
 /// Hosted-AI capabilities fetched from the backend (`/ai/capabilities`).
@@ -142,9 +134,8 @@ final hostedAiCapabilitiesProvider = FutureProvider<HostedAiCapabilities?>((
   }
 });
 
-/// Whether the currently selected chat model can receive native image blocks.
-/// Hosted capability metadata is authoritative when available; BYOK falls
-/// back to conservative model-family detection.
+/// Whether the currently selected backend chat model can receive native image
+/// blocks according to `/ai/capabilities`.
 final hostedAgentImageInputCapabilitiesProvider =
     Provider<HostedAgentImageInputCapabilities?>((ref) {
       final settings = ref.watch(settingsProvider).valueOrNull;
@@ -168,12 +159,7 @@ final hostedAgentClientToolsCapabilitiesProvider =
     });
 
 final chatModelSupportsImageInputProvider = Provider<bool>((ref) {
-  final settings = ref.watch(settingsProvider).valueOrNull;
-  if (settings == null) return false;
-  if (ref.watch(hostedAiEnabledProvider)) {
-    return ref.watch(hostedAgentImageInputCapabilitiesProvider) != null;
-  }
-  return chatModelSupportsImageInput(settings.chatAiModel);
+  return ref.watch(hostedAgentImageInputCapabilitiesProvider) != null;
 });
 
 HostedAiCapabilities _builtInCapabilities() {
@@ -185,32 +171,19 @@ HostedAiCapabilities _builtInCapabilities() {
 }
 
 final webSearchServiceProvider = Provider<WebSearchGateway?>((ref) {
-  final settings = ref.watch(settingsProvider).valueOrNull;
-  if (settings == null) return null;
   final session = ref.watch(currentSessionProvider);
-  if (ref.watch(hostedAiEnabledProvider)) {
-    final service = HostedWebSearchService(
-      getSession: () => ref.read(currentSessionProvider),
-      refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
-      cache: WebSearchCache(namespace: 'hosted:${session?.user.id ?? 'none'}'),
-    );
-    ref.onDispose(service.dispose);
-    return service;
-  }
-  if (settings.tavilyApiKey.trim().isEmpty) return null;
-  final service = WebSearchService(
-    apiKey: settings.tavilyApiKey.trim(),
-    cache: WebSearchCache(namespace: 'byok:${session?.user.id ?? 'local'}'),
+  if (session == null) return null;
+  final service = HostedWebSearchService(
+    getSession: () => ref.read(currentSessionProvider),
+    refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
+    cache: WebSearchCache(namespace: 'hosted:${session.user.id}'),
   );
   ref.onDispose(service.dispose);
   return service;
 });
 
 final webSearchConfiguredProvider = Provider<bool>((ref) {
-  if (ref.watch(hostedAiEnabledProvider)) {
-    return ref.watch(hostedAgentServiceProvider) != null;
-  }
-  return ref.watch(webSearchServiceProvider) != null;
+  return ref.watch(hostedAgentServiceProvider) != null;
 });
 
 /// Whether the hosted (backend-proxied) AI path is available: the user must
@@ -410,33 +383,18 @@ final hostedChatTaskRunServiceProvider = Provider<HostedTaskRunService?>((ref) {
   );
 });
 
-final summaryAiGatewayProvider = Provider<AiGateway?>((ref) {
+final summaryAiGatewayProvider = Provider<HostedAiService?>((ref) {
   final settings = ref.watch(settingsProvider).valueOrNull;
-  if (settings == null) return null;
+  if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
 
-  if (ref.watch(hostedAiEnabledProvider)) {
-    final taskRuns = ref.watch(hostedSummaryTaskRunServiceProvider);
-    if (taskRuns == null) return null;
-    final gateway = HostedAiService(
-      getSession: () => ref.read(currentSessionProvider),
-      refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
-      model: taskRuns.model,
-      purpose: HostedAiPurpose.summary,
-      taskGateway: taskRuns,
-    );
-    gateway.onTokensUsed = (tokens) {
-      ref.read(settingsProvider.notifier).addTokenUsage(tokens);
-    };
-    return gateway;
-  }
-
-  if (settings.aiBaseUrl.trim().isEmpty || settings.aiApiKey.trim().isEmpty) {
-    return null;
-  }
-  final gateway = AiService(
-    baseUrl: settings.aiBaseUrl,
-    apiKey: settings.aiApiKey,
-    model: settings.aiModel,
+  final taskRuns = ref.watch(hostedSummaryTaskRunServiceProvider);
+  if (taskRuns == null) return null;
+  final gateway = HostedAiService(
+    getSession: () => ref.read(currentSessionProvider),
+    refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
+    model: taskRuns.model,
+    purpose: HostedAiPurpose.summary,
+    taskGateway: taskRuns,
   );
   gateway.onTokensUsed = (tokens) {
     ref.read(settingsProvider.notifier).addTokenUsage(tokens);
@@ -444,40 +402,23 @@ final summaryAiGatewayProvider = Provider<AiGateway?>((ref) {
   return gateway;
 });
 
-final chatAiGatewayProvider = Provider<AiGateway?>((ref) {
+final chatAiGatewayProvider = Provider<HostedAiService?>((ref) {
   final settings = ref.watch(settingsProvider).valueOrNull;
-  if (settings == null) return null;
+  if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
 
-  if (ref.watch(hostedAiEnabledProvider)) {
-    final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
-    final taskRuns = ref.watch(hostedChatTaskRunServiceProvider);
-    final model =
-        resolveHostedChatRunModel(capabilities, settings.hostedChatModel) ??
-        taskRuns?.model ??
-        settings.hostedChatModel.trim();
-    if (model.isEmpty) return null;
-    final gateway = HostedAiService(
-      getSession: () => ref.read(currentSessionProvider),
-      refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
-      model: model,
-      purpose: HostedAiPurpose.chat,
-      taskGateway: taskRuns,
-    );
-    gateway.onTokensUsed = (tokens) {
-      ref.read(settingsProvider.notifier).addTokenUsage(tokens);
-    };
-    return gateway;
-  }
-
-  if (settings.chatAiBaseUrl.trim().isEmpty ||
-      settings.chatAiApiKey.trim().isEmpty ||
-      settings.chatAiModel.trim().isEmpty) {
-    return null;
-  }
-  final gateway = AiService(
-    baseUrl: settings.chatAiBaseUrl,
-    apiKey: settings.chatAiApiKey,
-    model: settings.chatAiModel,
+  final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
+  final taskRuns = ref.watch(hostedChatTaskRunServiceProvider);
+  final model =
+      resolveHostedChatRunModel(capabilities, settings.hostedChatModel) ??
+      taskRuns?.model ??
+      settings.hostedChatModel.trim();
+  if (model.isEmpty) return null;
+  final gateway = HostedAiService(
+    getSession: () => ref.read(currentSessionProvider),
+    refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
+    model: model,
+    purpose: HostedAiPurpose.chat,
+    taskGateway: taskRuns,
   );
   gateway.onTokensUsed = (tokens) {
     ref.read(settingsProvider.notifier).addTokenUsage(tokens);
@@ -486,7 +427,7 @@ final chatAiGatewayProvider = Provider<AiGateway?>((ref) {
 });
 
 /// Backward-compatible name for summary-generation call sites not yet split.
-final aiGatewayProvider = Provider<AiGateway?>((ref) {
+final aiGatewayProvider = Provider<HostedAiService?>((ref) {
   return ref.watch(summaryAiGatewayProvider);
 });
 
@@ -501,9 +442,6 @@ final ragConversationServiceProvider = Provider<RagConversationService?>((ref) {
   final clientToolsCapabilities = ref.watch(
     hostedAgentClientToolsCapabilitiesProvider,
   );
-  final MultimodalAiGateway? multimodalAi = ai is MultimodalAiGateway
-      ? ai as MultimodalAiGateway
-      : null;
 
   return RagConversationService(
     retrieve: retrieval.retrieve,
@@ -539,25 +477,24 @@ final ragConversationServiceProvider = Provider<RagConversationService?>((ref) {
             maxTokens: maxTokens,
           );
         },
-    multimodalCompleteStream: multimodalAi == null
-        ? null
-        : ({
-            required String systemPrompt,
-            required String userMessage,
-            required List<AiImageInput> images,
-            List<Map<String, String>> history = const [],
-            double temperature = 0.3,
-            int maxTokens = 800,
-          }) {
-            return multimodalAi.chatStreamWithImages(
-              systemPrompt: systemPrompt,
-              userMessage: userMessage,
-              images: images,
-              history: history,
-              temperature: temperature,
-              maxTokens: maxTokens,
-            );
-          },
+    multimodalCompleteStream:
+        ({
+          required String systemPrompt,
+          required String userMessage,
+          required List<AiImageInput> images,
+          List<Map<String, String>> history = const [],
+          double temperature = 0.3,
+          int maxTokens = 800,
+        }) {
+          return ai.chatStreamWithImages(
+            systemPrompt: systemPrompt,
+            userMessage: userMessage,
+            images: images,
+            history: history,
+            temperature: temperature,
+            maxTokens: maxTokens,
+          );
+        },
     agentRunStream: hostedAgent == null
         ? null
         : ({
@@ -656,19 +593,18 @@ final ragConversationServiceProvider = Provider<RagConversationService?>((ref) {
             );
           },
     completionError: () => ai.lastError,
-    taskQueryRewrite: ai is HostedAiService
-        ? ({
-            required String question,
-            required List<Map<String, String>> conversation,
-            required HostedTaskRewriteLanguage language,
-          }) {
-            return ai.rewriteQueryTask(
-              question: question,
-              conversation: conversation,
-              language: language,
-            );
-          }
-        : null,
+    taskQueryRewrite:
+        ({
+          required String question,
+          required List<Map<String, String>> conversation,
+          required HostedTaskRewriteLanguage language,
+        }) {
+          return ai.rewriteQueryTask(
+            question: question,
+            conversation: conversation,
+            language: language,
+          );
+        },
     agentCompletionError: hostedAgent == null
         ? null
         : () => hostedAgent.lastError,

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/memory_document.dart';
 import '../../data/models/passage.dart';
 import '../../data/models/settings.dart';
-import '../../data/services/hosted_ai_service.dart';
 import '../../shared/providers/ai_providers.dart';
 import '../../shared/providers/pipeline_provider.dart';
 
@@ -162,7 +161,7 @@ final summaryRegenerationProvider =
         schedule: ref.read(processingQueueProvider).enqueue,
         finalizeHostedGeneration: (articleId, generation) async {
           final gateway = ref.read(summaryAiGatewayProvider);
-          if (gateway is HostedAiService) {
+          if (gateway != null) {
             await gateway.finalizeTaskGeneration(
               articleId: articleId,
               generation: generation,

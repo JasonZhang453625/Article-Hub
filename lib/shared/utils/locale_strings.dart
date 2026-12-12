@@ -199,18 +199,9 @@ class LocaleStrings {
   final String aiSummarySection;
   final String apiConfig;
   final String apiConfigDesc;
-  final String baseUrl;
-  final String apiKey;
-  final String model;
-  final String aiModeByok;
-  final String aiModeHosted;
-  final String aiModeHostedDesc;
-  final String aiModeLoginRequired;
   final String chatAiSection;
   final String imageAiSection;
   final String hostedModelLabel;
-  final String saveAiSettings;
-  final String aiSettingsSaved;
   final String settingsAppearance;
   final String settingsAppearanceDesc;
   final String settingsOperations;
@@ -247,12 +238,9 @@ class LocaleStrings {
   final String configureAiFirstBtn;
   final String nothingToProcess;
   final String processNArticles;
-  final String setupAiProvider;
   final String batchProcessConfirm;
   final String start;
   final String processedN;
-  final String embeddingSection;
-  final String usingBuiltIn;
   final String indexManagement;
   final String nArticlesIndexed;
   final String loadingIndexStatus;
@@ -566,18 +554,9 @@ class LocaleStrings {
     required this.aiSummarySection,
     required this.apiConfig,
     required this.apiConfigDesc,
-    required this.baseUrl,
-    required this.apiKey,
-    required this.model,
-    required this.aiModeByok,
-    required this.aiModeHosted,
-    required this.aiModeHostedDesc,
-    required this.aiModeLoginRequired,
     required this.chatAiSection,
     required this.imageAiSection,
     required this.hostedModelLabel,
-    required this.saveAiSettings,
-    required this.aiSettingsSaved,
     required this.settingsAppearance,
     required this.settingsAppearanceDesc,
     required this.settingsOperations,
@@ -614,12 +593,9 @@ class LocaleStrings {
     required this.configureAiFirstBtn,
     required this.nothingToProcess,
     required this.processNArticles,
-    required this.setupAiProvider,
     required this.batchProcessConfirm,
     required this.start,
     required this.processedN,
-    required this.embeddingSection,
-    required this.usingBuiltIn,
     required this.indexManagement,
     required this.nArticlesIndexed,
     required this.loadingIndexStatus,
@@ -787,7 +763,7 @@ class LocaleStrings {
     importFile: 'Import File',
     selectImages: 'Select images',
     imagePrivacyNotice:
-        'When Memora official AI is enabled, selected images pass through the Memora server and are processed by the model you choose. When it is disabled, images are sent directly to your configured image-understanding service. Without a configured service, they are saved only as local attachments. Continue?',
+        'Selected images will be sent to Memora servers and processed by the vision model you choose. If you are not signed in, they will be saved only as local attachments. Continue?',
     imageSelectionLimit: 'You can select up to 9 images.',
     fileReadError: 'Failed to read file',
     pdfExtracting: 'Extracting PDF text...',
@@ -832,12 +808,10 @@ class LocaleStrings {
     openInBrowser: 'Open in browser',
     aiSummary: 'AI Memory',
     aiSummaryNotGenerated: 'AI memory not yet generated.',
-    aiSummaryNotAvailable:
-        'AI memory not available. Configure AI in Settings to enable.',
+    aiSummaryNotAvailable: 'AI memory is unavailable. Sign in to enable.',
     generateSummary: 'Generate Memory',
     generating: 'Generating...',
-    summaryFailed:
-        'Memory generation failed. Check your model API configuration.',
+    summaryFailed: 'Memory generation failed. Please try again later.',
     readOriginal: 'Read Original',
     urlCopied: 'Link copied',
     memoryAddedAt: 'Memory added at',
@@ -860,7 +834,7 @@ class LocaleStrings {
     removeFromInbox: 'Remove from progress?',
     inboxEmpty: 'No memories in progress',
     inboxEmptyDesc: 'Memories being processed will appear here.',
-    configureAiFirst: 'Please configure your AI provider in Settings first.',
+    configureAiFirst: 'Please sign in to use Memora AI.',
     knowledgeBaseEmpty:
         'Your Memora is empty. Process some memories first, then come back to ask questions.',
     notEnoughInfo:
@@ -875,11 +849,11 @@ class LocaleStrings {
     aiServerError:
         'The AI service is temporarily unavailable. Please try again in a moment.',
     aiAuthError:
-        'The AI service could not authenticate this request. Check your AI settings or sign in again.',
+        'The AI service could not authenticate this request. Please sign in again.',
     aiRateLimitError:
         'The AI service request limit has been reached. Please try again later.',
     aiRequestError:
-        'The AI service could not process this request. Check your model settings and try again.',
+        'The AI service could not process this request. Please try again later.',
     aiGenericError:
         'The AI service could not finish this answer. Please tap “Retry”.',
     answerInterrupted: 'The previous answer was interrupted while generating.',
@@ -974,21 +948,12 @@ class LocaleStrings {
     hideInboxTab: 'Hide "Progress" Tab',
     hideInboxTabDesc: 'Remove the Progress tab from the bottom navigation bar',
     aiSummarySection: 'AI Memory',
-    apiConfig: 'API Configuration',
+    apiConfig: 'AI Models',
     apiConfigDesc:
-        'Enter your OpenAI-compatible API credentials. Provider keys never enter account sync. Full JSON backups include them, so store exported files securely.',
-    baseUrl: 'Base URL',
-    apiKey: 'API Key',
-    model: 'Model',
-    aiModeByok: 'Own API key',
-    aiModeHosted: 'Memora Service',
-    aiModeHostedDesc: 'Use AI models and web search provided by Memora.',
-    aiModeLoginRequired: 'Sign in to use Memora AI.',
+        'Choose models for chat, memory summary, and image understanding',
     chatAiSection: 'AI Chat',
     imageAiSection: 'Image Understanding',
     hostedModelLabel: 'Model Selection',
-    saveAiSettings: 'Save AI Settings',
-    aiSettingsSaved: 'AI settings saved',
     settingsAppearance: 'Appearance',
     settingsAppearanceDesc: 'Theme, language, font size & more',
     settingsOperations: 'Memory',
@@ -1023,29 +988,25 @@ class LocaleStrings {
     batchProcessing: 'Batch Processing',
     allProcessed: 'All memories have been processed.',
     nWithoutSummary: 'memory without AI memory',
-    configureAiFirstBtn: 'Configure AI first',
+    configureAiFirstBtn: 'Sign in first',
     nothingToProcess: 'Nothing to process',
     processNArticles: 'Process item(s)',
-    setupAiProvider:
-        'Set up your AI provider above to enable batch processing.',
     batchProcessConfirm:
-        'Process item(s)? This will call your AI provider for each to generate memories and tags.',
+        'Process item(s)? This will use Memora AI to generate memories and tags for each item.',
     start: 'Start',
     processedN: 'Processed',
-    embeddingSection: 'Vector Model',
-    usingBuiltIn:
-        'Vector search uses your own OpenAI-compatible embedding endpoint and key.',
     indexManagement: 'Index Management',
     nArticlesIndexed: 'memories indexed',
     loadingIndexStatus: 'Loading index status...',
     rebuildIndex: 'Rebuild Index',
     rebuilding: 'Rebuilding...',
     indexedN: 'Indexed',
-    configureEmbeddingFirst: 'Configure the vector model first',
+    configureEmbeddingFirst:
+        'Vector search is currently unavailable; local keyword search is used instead.',
     data: 'Data',
     backupRestore: 'Backup & Restore',
     backupDesc:
-        'Export all articles, filters and settings to JSON, including provider keys. Store the file securely. Importing merges into current data.',
+        'Export all memories, filters, folders, and settings to JSON. Importing merges into current data.',
     export: 'Export',
     import: 'Import',
     importBackup: 'Import backup',
@@ -1122,7 +1083,7 @@ class LocaleStrings {
     chatSkillsSubtitle:
         'Choose workflow guidance the model may load as needed. Deselecting a Skill does not disable tools; web access is controlled separately.',
     chatSkillsEmpty: 'The backend currently provides no selectable Skills.',
-    chatSkillsUnavailable: 'Skills are available only in Hosted Agent mode.',
+    chatSkillsUnavailable: 'Skills are unavailable. Sign in or try again later.',
     chatHostedToolsLoading:
         'Connecting to Memora Agent. Skills and web search will be available when ready.',
     chatHostedToolsUnavailable:
@@ -1161,8 +1122,7 @@ class LocaleStrings {
     webSearchSection: 'Web Search',
     webSearchOn: 'Web search on — answers may include live sources',
     webSearchOff: 'Web search off',
-    webSearchNotConfigured:
-        'Set a Tavily API key in Settings > API to enable web search',
+    webSearchNotConfigured: 'Sign in to enable web search',
   );
 
   static const _zh = LocaleStrings(
@@ -1199,7 +1159,7 @@ class LocaleStrings {
     importFile: '导入文件',
     selectImages: '选择图片',
     imagePrivacyNotice:
-        '开启记忆海官方 AI 时，所选图片经过记忆海服务器，由你选择的模型进行处理；关闭时，图片会直接发送至你配置的识图服务。若未配置，则仅保存为本地附件。是否继续？',
+        '所选图片将经由记忆海服务器，由你选择的识图模型进行处理；未登录时仅保存为本地附件。是否继续？',
     imageSelectionLimit: '最多选择 9 张图片。',
     fileReadError: '无法读取文件',
     pdfExtracting: '正在提取 PDF 文本…',
@@ -1241,10 +1201,10 @@ class LocaleStrings {
     openInBrowser: '在浏览器中打开',
     aiSummary: 'AI 摘要',
     aiSummaryNotGenerated: 'AI 摘要尚未生成。',
-    aiSummaryNotAvailable: 'AI 摘要不可用。请在设置中配置 AI。',
+    aiSummaryNotAvailable: 'AI 摘要不可用，请先登录账号。',
     generateSummary: '生成摘要',
     generating: '生成中…',
-    summaryFailed: '摘要生成失败，请检查模型api配置。',
+    summaryFailed: '摘要生成失败，请稍后重试。',
     readOriginal: '阅读原文',
     urlCopied: '链接已复制',
     memoryAddedAt: '记忆添加时间',
@@ -1267,7 +1227,7 @@ class LocaleStrings {
     removeFromInbox: '从进程移除？',
     inboxEmpty: '无处理中的记忆',
     inboxEmptyDesc: '正在处理的记忆会显示在此处。',
-    configureAiFirst: '请先在设置中配置 AI。',
+    configureAiFirst: '请先登录账号以使用 AI。',
     knowledgeBaseEmpty: '记忆海为空。请先处理一些记忆，然后再来提问。',
     notEnoughInfo: '在记忆海中找不到足够的相关信息来回答此问题。',
     emptyAiResponse: 'AI 服务返回了空响应，请重试。',
@@ -1275,9 +1235,9 @@ class LocaleStrings {
     aiNetworkError: '生成回答时网络连接中断，请检查网络后点击“重试”重新生成。',
     aiTimeoutError: 'AI 服务响应时间过长，请稍后点击“重试”重新生成。',
     aiServerError: 'AI 服务暂时繁忙或不可用，请稍后点击“重试”。',
-    aiAuthError: 'AI 服务认证失败，请检查 AI 配置或重新登录。',
+    aiAuthError: 'AI 服务认证失败，请重新登录后重试。',
     aiRateLimitError: 'AI 服务请求次数已达限制，请稍后再试。',
-    aiRequestError: 'AI 服务无法处理这次请求，请检查模型配置后重试。',
+    aiRequestError: 'AI 服务无法处理这次请求，请稍后重试。',
     aiGenericError: 'AI 暂时没有完成这个回答，请点击“重试”重新生成。',
     answerInterrupted: '上次回答在生成中被中断。',
     askKnowledgeBase: '探索我的记忆海',
@@ -1361,20 +1321,11 @@ class LocaleStrings {
     hideInboxTab: '隐藏"进程"标签',
     hideInboxTabDesc: '从底部导航栏移除进程入口',
     aiSummarySection: 'AI 摘要',
-    apiConfig: 'API 配置',
-    apiConfigDesc: '输入你的 OpenAI 兼容 API 配置。密钥不参与账号同步；完整 JSON 备份会包含密钥，请安全保管导出文件。',
-    baseUrl: '基础 URL',
-    apiKey: 'API 密钥',
-    model: '模型',
-    aiModeByok: '自己的 API 密钥',
-    aiModeHosted: '记忆海服务',
-    aiModeHostedDesc: '使用记忆海提供的AI模型与联网搜索。',
-    aiModeLoginRequired: '登录后才能使用记忆海 AI。',
+    apiConfig: 'AI 模型',
+    apiConfigDesc: '选择对话、摘要与识图使用的模型',
     chatAiSection: 'AI 对话',
     imageAiSection: '识图模型',
     hostedModelLabel: '模型选择',
-    saveAiSettings: '保存 AI 设置',
-    aiSettingsSaved: 'AI 设置已保存',
     settingsAppearance: '界面',
     settingsAppearanceDesc: '主题、语言、字体大小等',
     settingsOperations: '记忆',
@@ -1408,25 +1359,22 @@ class LocaleStrings {
     batchProcessing: '批量处理',
     allProcessed: '所有记忆已处理完毕。',
     nWithoutSummary: '条记忆未补全',
-    configureAiFirstBtn: '请先配置 AI',
+    configureAiFirstBtn: '请先登录账号',
     nothingToProcess: '没有需要处理的',
     processNArticles: '处理条记忆',
-    setupAiProvider: '请在上方设置 AI 以启用批量处理。',
-    batchProcessConfirm: '处理条记忆？这将调用你的 AI 为每条记忆补充生成内容和标签。',
+    batchProcessConfirm: '处理条记忆？这将使用记忆海 AI 为每条记忆补充生成内容和标签。',
     start: '开始',
     processedN: '已处理',
-    embeddingSection: '向量化模型',
-    usingBuiltIn: '向量检索需要配置你自己的 OpenAI 兼容 Embedding 地址与密钥。',
     indexManagement: '索引管理',
     nArticlesIndexed: '条记忆已索引',
     loadingIndexStatus: '加载索引状态…',
     rebuildIndex: '重建索引',
     rebuilding: '重建中…',
     indexedN: '已索引',
-    configureEmbeddingFirst: '请先配置向量化模型',
+    configureEmbeddingFirst: '向量检索暂不可用，当前已自动使用本地关键词检索。',
     data: '数据',
     backupRestore: '备份与恢复',
-    backupDesc: '导出所有记忆、筛选和设置到 JSON 文件（包含 provider 密钥），请安全保管。导入会合并到当前数据。',
+    backupDesc: '导出所有记忆、筛选、文件夹和设置到 JSON 文件。导入会合并到当前数据。',
     export: '导出',
     import: '导入',
     importBackup: '导入备份',
@@ -1497,7 +1445,7 @@ class LocaleStrings {
     chatSkillsTitle: '技能',
     chatSkillsSubtitle: '选择模型可按需加载的工作指导。取消技能不会关闭工具，联网权限由联网开关单独控制。',
     chatSkillsEmpty: '当前后端没有可选技能。',
-    chatSkillsUnavailable: '技能仅在托管智能体模式下可用。',
+    chatSkillsUnavailable: '技能暂不可用，请先登录账号或稍后重试。',
     chatHostedToolsLoading: '正在连接记忆海智能体，连接完成后即可使用技能和联网搜索。',
     chatHostedToolsUnavailable: '记忆海 Agent 工具暂时不可用，应用正在重试。',
     chatSkillsSelectAll: '全选',
@@ -1531,6 +1479,6 @@ class LocaleStrings {
     webSearchSection: '联网搜索',
     webSearchOn: '已开启联网搜索 — 回答可能引用实时来源',
     webSearchOff: '未开启联网搜索',
-    webSearchNotConfigured: '请在 设置-API 中配置 Tavily API Key 以启用联网搜索',
+    webSearchNotConfigured: '登录后即可使用联网搜索',
   );
 }

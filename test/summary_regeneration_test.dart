@@ -27,10 +27,7 @@ void main() {
     title: 'Original title',
     source: SourcePlatform.web,
   );
-  final settings = AppSettings(
-    aiBaseUrl: 'https://example.com/v1',
-    aiApiKey: 'test-key',
-  );
+  final settings = AppSettings();
 
   test('job continues and saves after the launching screen is gone', () async {
     final completion = Completer<SummaryRegenerationResult>();

@@ -79,22 +79,19 @@ void main() {
       expect(restored.memorySortNewestFirst, isTrue);
     });
 
-    test('AppSettings.toJson excludes API keys from generic payloads', () {
+    test('AppSettings.toJson omits legacy BYOK keys and keeps hosted models', () {
       final settings = AppSettings(
         fontSize: 16,
-        aiBaseUrl: 'https://api.openai.com/v1',
-        aiApiKey: 'sk-test-key',
-        aiModel: 'gpt-4o-mini',
+        hostedAiModel: 'deepseek-v4-flash',
+        hostedChatModel: 'deepseek-v4-pro',
+        hostedVisionModel: 'sensenova-6.8-flash-lite',
       );
       final json = settings.toJson();
-      expect(
-        json.containsKey('aiApiKey'),
-        isFalse,
-        reason: 'API key must not appear in the generic settings JSON path',
-      );
-      expect(json.toString().contains('sk-test-key'), isFalse);
-      expect(json['aiBaseUrl'], 'https://api.openai.com/v1');
-      expect(json['aiModel'], 'gpt-4o-mini');
+      expect(json.containsKey('aiApiKey'), isFalse);
+      expect(json.containsKey('aiBaseUrl'), isFalse);
+      expect(json['hostedAiModel'], 'deepseek-v4-flash');
+      expect(json['hostedChatModel'], 'deepseek-v4-pro');
+      expect(json['hostedVisionModel'], 'sensenova-6.8-flash-lite');
     });
 
     test('Article.fromJson throws on missing required fields', () {
@@ -135,45 +132,33 @@ void main() {
       expect(restored.settings?.fontSize, 16);
     });
 
-    test('full backup restores API and model configuration', () {
+    test('full backup restores backend model selections without secrets', () {
       final backup = BackupData.create(
         articles: const [],
         filterGroups: const [],
         folders: const [],
         settings: AppSettings(
-          aiBaseUrl: 'https://chat.example.com/v1',
-          aiApiKey: 'sk-chat-secret',
-          aiModel: 'chat-model-v2',
-          chatAiApiKey: 'sk-rag-chat-secret',
-          imageAiApiKey: 'sk-image-secret',
-          embeddingBaseUrl: 'https://embedding.example.com/v1',
-          embeddingApiKey: 'sk-embedding-secret',
-          embeddingModel: 'embedding-model-v3',
-          tavilyApiKey: 'tvly-backup-secret',
+          hostedAiModel: 'deepseek-v4-flash',
+          hostedChatModel: 'deepseek-v4-pro',
+          hostedVisionModel: 'mimo-v2.5',
         ),
       );
 
       final json = backup.toJson();
       final settingsJson = json['settings'] as Map<String, dynamic>;
-      expect(settingsJson['aiApiKey'], 'sk-chat-secret');
-      expect(settingsJson['chatAiApiKey'], 'sk-rag-chat-secret');
-      expect(settingsJson['imageAiApiKey'], 'sk-image-secret');
-      expect(settingsJson['embeddingApiKey'], 'sk-embedding-secret');
-      expect(settingsJson['tavilyApiKey'], 'tvly-backup-secret');
+      expect(settingsJson.containsKey('aiApiKey'), isFalse);
+      expect(settingsJson.containsKey('chatAiApiKey'), isFalse);
+      expect(settingsJson.containsKey('imageAiApiKey'), isFalse);
+      expect(settingsJson.containsKey('embeddingApiKey'), isFalse);
+      expect(settingsJson.containsKey('tavilyApiKey'), isFalse);
 
       final restored = BackupData.fromJsonString(
         backup.toJsonString(),
       ).settings;
       expect(restored, isNotNull);
-      expect(restored!.aiBaseUrl, 'https://chat.example.com/v1');
-      expect(restored.aiApiKey, 'sk-chat-secret');
-      expect(restored.aiModel, 'chat-model-v2');
-      expect(restored.chatAiApiKey, 'sk-rag-chat-secret');
-      expect(restored.imageAiApiKey, 'sk-image-secret');
-      expect(restored.embeddingBaseUrl, 'https://embedding.example.com/v1');
-      expect(restored.embeddingApiKey, 'sk-embedding-secret');
-      expect(restored.embeddingModel, 'embedding-model-v3');
-      expect(restored.tavilyApiKey, 'tvly-backup-secret');
+      expect(restored!.hostedAiModel, 'deepseek-v4-flash');
+      expect(restored.hostedChatModel, 'deepseek-v4-pro');
+      expect(restored.hostedVisionModel, 'mimo-v2.5');
     });
 
     test('skips malformed article entries but keeps valid ones', () {

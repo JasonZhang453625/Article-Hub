@@ -14,7 +14,6 @@ import 'package:memora/data/models/passage.dart';
 import 'package:memora/data/models/settings.dart';
 import 'package:memora/data/models/source_platform.dart';
 import 'package:memora/data/repositories/article_repository.dart';
-import 'package:memora/data/services/ai_service.dart';
 import 'package:memora/data/services/auth_service.dart';
 import 'package:memora/data/services/content_extractor.dart';
 import 'package:memora/data/services/attachment_store.dart';
@@ -179,11 +178,11 @@ void main() {
   });
 
   group('Stage 3: AI summary', () {
-    test('failure when AI is not configured (empty base URL / key)', () async {
+    test('failure when AI is not configured (no hosted gateway)', () async {
       final notifier = await seedAndGetNotifier(seedArticle());
       final pipeline = ProcessingPipeline(
         articles: notifier,
-        getSettings: () => AppSettings(aiBaseUrl: '', aiApiKey: ''),
+        getSettings: () => AppSettings(),
         getFolders: () => const <Folder>[],
         metadata: MetadataService(
           http: mockHttp(
@@ -204,79 +203,6 @@ void main() {
       expect(result.processingError, startsWith('summary:'));
       expect(result.processingError, contains('not configured'));
     });
-
-    test(
-      'one AI request stores structured memory and generated tags',
-      () async {
-        final seed = seedArticle().copyWith(tags: ['manual-tag']);
-        final notifier = await seedAndGetNotifier(seed);
-        final settings = AppSettings(
-          aiBaseUrl: 'https://example.com/v1',
-          aiApiKey: 'test-key',
-          aiModel: 'test-model',
-        );
-        final pipeline = ProcessingPipeline(
-          articles: notifier,
-          getSettings: () => settings,
-          aiGateway: AiService(
-            baseUrl: settings.aiBaseUrl,
-            apiKey: settings.aiApiKey,
-            model: settings.aiModel,
-          ),
-          getFolders: () => const <Folder>[],
-          metadata: MetadataService(
-            http: mockHttp((_) async => htmlResponse(_longArticleHtml)),
-          ),
-          extractor: ContentExtractor(
-            http: mockHttp((_) async => htmlResponse(_longArticleHtml)),
-          ),
-        );
-        var aiRequests = 0;
-        final aiClient = MockClient((_) async {
-          aiRequests++;
-          return http.Response(
-            jsonEncode({
-              'choices': [
-                {
-                  'message': {
-                    'content': jsonEncode({
-                      'schemaVersion': 1,
-                      'title': 'Generated title',
-                      'tags': ['AI tag', 'Agent SDK'],
-                      'overview': 'Generated overview.',
-                      'keyPoints': [
-                        {
-                          'topic': 'Handoff',
-                          'content': 'Agents can delegate work.',
-                        },
-                      ],
-                      'conclusion': 'Generated conclusion.',
-                    }),
-                  },
-                },
-              ],
-            }),
-            200,
-          );
-        });
-
-        final result = await http.runWithClient(
-          () => pipeline.process(seed),
-          () => aiClient,
-        );
-
-        expect(
-          aiRequests,
-          1,
-          reason: 'tags are returned by the summary request',
-        );
-        expect(result?.memory?.overview, 'Generated overview.');
-        expect(result?.memory?.generation?.model, 'test-model');
-        expect(result?.summary, isNull);
-        expect(result?.tags, ['manual-tag', 'AI tag', 'Agent SDK']);
-        expect(result?.processingStatus, ProcessingStatus.completed);
-      },
-    );
 
     test('hosted summary persists every structured v4 final field', () async {
       final seed = seedArticle(
@@ -522,7 +448,7 @@ void main() {
         final notifier = await seedAndGetNotifier(seedArticle());
         final pipeline = ProcessingPipeline(
           articles: notifier,
-          getSettings: () => AppSettings(aiBaseUrl: '', aiApiKey: ''),
+          getSettings: () => AppSettings(),
           getFolders: () => const <Folder>[],
           metadata: MetadataService(
             http: mockHttp(
@@ -725,7 +651,7 @@ void main() {
       );
       final pipeline = ProcessingPipeline(
         articles: notifier,
-        getSettings: () => AppSettings(aiBaseUrl: '', aiApiKey: ''),
+        getSettings: () => AppSettings(),
         getFolders: () => const <Folder>[],
         metadata: MetadataService(loader: loader, ownsLoader: false),
         extractor: ContentExtractor(loader: loader, ownsLoader: false),
@@ -755,10 +681,7 @@ void main() {
       );
       final pipeline = ProcessingPipeline(
         articles: notifier,
-        getSettings: () => AppSettings(
-          aiBaseUrl: 'https://should-not-be-called.example/v1',
-          aiApiKey: 'unused',
-        ),
+        getSettings: () => AppSettings(),
         getFolders: () => const <Folder>[],
         metadata: MetadataService(loader: loader, ownsLoader: false),
         extractor: ContentExtractor(loader: loader, ownsLoader: false),

@@ -30,33 +30,62 @@ void main() {
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
 
-  test('new model fields persist through the Hive adapter', () async {
+  test('hosted model fields persist through the Hive adapter', () async {
     final box = await Hive.openBox<AppSettings>('model-fields');
     final settings = AppSettings(
-      chatAiBaseUrl: 'https://chat.example/v1',
-      chatAiApiKey: 'chat-secret',
-      chatAiModel: 'chat-model',
-      imageAiBaseUrl: 'https://vision.example/v1',
-      imageAiApiKey: 'vision-secret',
-      imageAiModel: 'vision-model',
-      aiProviderMode: 1,
       hostedAiModel: 'deepseek-v4-flash',
       hostedChatModel: 'deepseek-v4-pro',
       hostedVisionModel: 'sensenova-6.8-flash-lite',
+      cloudSyncEnabled: true,
     );
 
     await box.put('settings', settings);
-    final restored = box.get('settings')!;
+    await box.close();
 
-    expect(restored.chatAiBaseUrl, settings.chatAiBaseUrl);
-    expect(restored.chatAiApiKey, settings.chatAiApiKey);
-    expect(restored.chatAiModel, settings.chatAiModel);
-    expect(restored.imageAiBaseUrl, settings.imageAiBaseUrl);
-    expect(restored.imageAiApiKey, settings.imageAiApiKey);
-    expect(restored.imageAiModel, settings.imageAiModel);
-    expect(restored.hostedAiModel, settings.hostedAiModel);
-    expect(restored.hostedChatModel, settings.hostedChatModel);
-    expect(restored.hostedVisionModel, settings.hostedVisionModel);
+    final reopened = await Hive.openBox<AppSettings>('model-fields');
+    final restored = reopened.get('settings')!;
+
+    expect(restored.hostedAiModel, 'deepseek-v4-flash');
+    expect(restored.hostedChatModel, 'deepseek-v4-pro');
+    expect(restored.hostedVisionModel, 'sensenova-6.8-flash-lite');
+    expect(restored.cloudSyncEnabled, isTrue);
+  });
+
+  test('first load removes legacy BYOK fields from the Hive file', () async {
+    Hive.registerAdapter(_LegacyByokSettingsAdapter(), override: true);
+    try {
+      final legacyBox = await Hive.openBox<dynamic>('app_settings');
+      await legacyBox.put('settings', _LegacyByokSettingsRecord());
+      await legacyBox.close();
+    } finally {
+      Hive.registerAdapter(AppSettingsAdapter(), override: true);
+    }
+
+    final reopened = await Hive.openBox<AppSettings>('app_settings');
+    final file = File(reopened.path!);
+    expect(
+      String.fromCharCodes(await file.readAsBytes()),
+      contains('sk-legacy-secret'),
+    );
+    final container = ProviderContainer(
+      overrides: [hiveInitProvider.overrideWith((ref) async {})],
+    );
+    addTearDown(container.dispose);
+    await _waitFor(() => container.read(settingsProvider).valueOrNull != null);
+    await reopened.close();
+    expect(
+      String.fromCharCodes(await file.readAsBytes()),
+      isNot(contains('secret')),
+    );
+    final migrated = await Hive.openBox<AppSettings>('app_settings');
+    final restored = migrated.get('settings')!;
+    expect(restored.hasLegacyProviderFields, isFalse);
+    expect(restored.firstLaunchMs, 123456789);
+    expect(restored.fontSize, 17.5);
+    expect(restored.hostedAiModel, 'deepseek-v4-flash');
+    expect(restored.hostedChatModel, 'deepseek-v4-pro');
+    expect(restored.hostedVisionModel, 'sensenova-6.8-flash-lite');
+    expect(restored.cloudSyncEnabled, isTrue);
   });
 
   test(
@@ -102,10 +131,17 @@ void main() {
   );
 
   test(
-    'auth loading preserves hosted mode, then logout persists BYOK',
+    'signed-in state enables backend AI and preserves selected models across sign-out',
     () async {
       final box = await Hive.openBox<AppSettings>('app_settings');
-      await box.put('settings', AppSettings(aiProviderMode: 1));
+      await box.put(
+        'settings',
+        AppSettings(
+          hostedAiModel: 'deepseek-v4-flash',
+          hostedChatModel: 'deepseek-v4-pro',
+          hostedVisionModel: 'mimo-v2.5',
+        ),
+      );
       final auth = _ControllableAuthController(const AsyncValue.loading());
       final container = ProviderContainer(
         overrides: [
@@ -118,20 +154,30 @@ void main() {
       await _waitFor(
         () => container.read(settingsProvider).valueOrNull != null,
       );
-      expect(container.read(settingsProvider).value!.aiProviderMode, 1);
+      expect(container.read(hostedAiEnabledProvider), isFalse);
+      expect(container.read(aiConfiguredProvider), isFalse);
 
       auth.setSession(_session());
       await Future<void>.delayed(Duration.zero);
-      expect(container.read(settingsProvider).value!.aiProviderMode, 1);
+      expect(container.read(hostedAiEnabledProvider), isTrue);
+      expect(container.read(aiConfiguredProvider), isTrue);
 
       auth.setSession(null);
-      await _waitFor(
-        () => container.read(settingsProvider).valueOrNull?.aiProviderMode == 0,
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(hostedAiEnabledProvider), isFalse);
+      expect(container.read(aiConfiguredProvider), isFalse);
+      expect(
+        container.read(settingsProvider).value!.hostedAiModel,
+        'deepseek-v4-flash',
       );
-      expect(box.get('settings')!.aiProviderMode, 0);
-
-      await container.read(settingsProvider.notifier).setAiProviderMode(1);
-      expect(container.read(settingsProvider).value!.aiProviderMode, 0);
+      expect(
+        container.read(settingsProvider).value!.hostedChatModel,
+        'deepseek-v4-pro',
+      );
+      expect(
+        container.read(settingsProvider).value!.hostedVisionModel,
+        'mimo-v2.5',
+      );
     },
   );
 
@@ -174,10 +220,9 @@ void main() {
 
       await container
           .read(settingsProvider.notifier)
-          .setAiProviderMode(
-            1,
-            hostedChatModel: 'deepseek-v4-flash',
-            hostedModel: 'deepseek-v4-flash',
+          .setHostedAiModels(
+            chatModel: 'deepseek-v4-flash',
+            summaryModel: 'deepseek-v4-flash',
           );
       expect(
         container.read(settingsProvider).value!.hostedChatModel,
@@ -259,4 +304,52 @@ AuthSession _session() {
       appVersion: '1.0.0',
     ),
   );
+}
+
+class _LegacyByokSettingsRecord {}
+
+class _LegacyByokSettingsAdapter
+    extends TypeAdapter<_LegacyByokSettingsRecord> {
+  @override
+  final int typeId = AppSettings.typeId;
+
+  @override
+  _LegacyByokSettingsRecord read(BinaryReader reader) =>
+      _LegacyByokSettingsRecord();
+
+  @override
+  void write(BinaryWriter writer, _LegacyByokSettingsRecord obj) {
+    writer
+      ..writeByte(15)
+      ..writeByte(19)
+      ..write(123456789)
+      ..writeByte(0)
+      ..write(17.5)
+      ..writeByte(6)
+      ..write('https://legacy.example/v1')
+      ..writeByte(7)
+      ..write('sk-legacy-secret')
+      ..writeByte(8)
+      ..write('gpt-4o-mini')
+      ..writeByte(11)
+      ..write('sk-embed-secret')
+      ..writeByte(22)
+      ..write('tvly-secret')
+      ..writeByte(23)
+      ..write(0)
+      ..writeByte(24)
+      ..write('deepseek-v4-flash')
+      ..writeByte(26)
+      ..write('sk-chat-secret')
+      ..writeByte(29)
+      ..write('sk-image-secret')
+      ..writeByte(30)
+      ..write('mimo-v2.5')
+      ..writeByte(31)
+      ..write('deepseek-v4-pro')
+      ..writeByte(32)
+      ..write('sensenova-6.7-flash-lite')
+      ..writeByte(33)
+      ..write(true);
+  }
 }

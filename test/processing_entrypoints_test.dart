@@ -8,7 +8,7 @@ import 'package:memora/data/models/memory_document.dart';
 import 'package:memora/data/models/source_platform.dart';
 import 'package:memora/data/models/settings.dart';
 import 'package:memora/data/services/auth_service.dart';
-import 'package:memora/data/services/ai_service.dart';
+import 'package:memora/data/services/hosted_ai_service.dart';
 import 'package:memora/data/services/processing_queue.dart';
 import 'package:memora/data/services/sync_outbox_service.dart';
 import 'package:memora/shared/providers/sync_providers.dart';
@@ -22,12 +22,12 @@ import 'package:memora/shared/providers/auth_provider.dart';
 import 'package:memora/shared/providers/pipeline_provider.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
 
-class _Gateway implements AiGateway {
-  @override
-  bool get isConfigured => true;
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
-}
+HostedAiService _gateway() => HostedAiService(
+  getSession: () => null,
+  refreshSession: () async => null,
+  model: AppSettings.defaultHostedTextModel,
+  purpose: HostedAiPurpose.summary,
+);
 
 class _UiOutbox extends SyncOutboxService {
   @override
@@ -86,7 +86,7 @@ void main() {
         languageIndexProvider.overrideWithValue(1),
         indexCountProvider.overrideWith((ref) => Stream.value(0)),
         summaryAiGatewayProvider.overrideWithValue(
-          configured ? _Gateway() : null,
+          configured ? _gateway() : null,
         ),
         if (configured)
           processingQueueProvider.overrideWith(
@@ -142,7 +142,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('请先配置 AI'), findsOneWidget);
+    expect(find.text('请先登录账号'), findsOneWidget);
     expect(find.textContaining('全部重新生成'), findsNothing);
     expect(repo.item.hasMemory, true);
     expect(repo.item.processingStatus, ProcessingStatus.completed);

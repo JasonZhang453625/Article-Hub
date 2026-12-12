@@ -14,6 +14,7 @@ import 'package:memora/data/repositories/chat_repository.dart';
 import 'package:memora/data/services/auth_service.dart';
 import 'package:memora/data/services/prompt_service.dart';
 import 'package:memora/data/services/hosted_agent_service.dart';
+import 'package:memora/data/services/hosted_ai_service.dart';
 import 'package:memora/data/services/rag_conversation_service.dart';
 import 'package:memora/data/services/retrieval_service.dart';
 import 'package:memora/features/chat/chat_screen.dart';
@@ -80,13 +81,18 @@ void main() {
           settingsProvider.overrideWith(
             (ref) => _TestSettingsNotifier(
               ref,
-              AppSettings(
-                chatAiBaseUrl: 'https://example.com/v1',
-                chatAiApiKey: 'test-key',
-                chatKnowledgeSourceIndex: 1,
-              ),
+              AppSettings(chatKnowledgeSourceIndex: 1),
             ),
           ),
+          if (conversation != null)
+            chatAiGatewayProvider.overrideWithValue(
+              HostedAiService(
+                getSession: () => null,
+                refreshSession: () async => null,
+                model: AppSettings.defaultHostedTextModel,
+                purpose: HostedAiPurpose.chat,
+              ),
+            ),
           if (conversation != null)
             ragConversationServiceProvider.overrideWith((ref) => conversation),
           if (dynamicHostedAgent)

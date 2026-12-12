@@ -116,7 +116,7 @@ void main() {
   });
 
   group('ImageUnderstandingService', () {
-    test('labels arbitrary BYOK vision models as OpenAI-compatible', () {
+    test('maps vision models to backend provider names', () {
       expect(imageProviderForModel('mimo-v2.5'), mimoImageProvider);
       expect(imageProviderForModel(senseNovaModel), senseNovaProvider);
       expect(
@@ -298,73 +298,6 @@ void main() {
               .having((error) => error.statusCode, 'statusCode', 429),
         ),
       );
-      service.dispose();
-    });
-
-    test('BYOK image gateway sends OpenAI image_url data blocks', () async {
-      final bytes = Uint8List.fromList([1, 2, 3, 4]);
-      final attachment = await _attachmentFor(bytes);
-      late Map<String, dynamic> sentBody;
-      final service = OpenAiImageUnderstandingService(
-        client: MockClient((request) async {
-          sentBody = jsonDecode(request.body) as Map<String, dynamic>;
-          expect(request.url.path, '/v1/chat/completions');
-          expect(request.headers['authorization'], 'Bearer byok-key');
-          return http.Response.bytes(
-            utf8.encode(
-              jsonEncode({
-                'id': 'byok-request-1',
-                'model': 'mimo-v2.5',
-                'choices': [
-                  {
-                    'message': {
-                      'content': jsonEncode(
-                        _resultJson(
-                          attachment,
-                          provider: 'mimo',
-                          model: 'mimo-v2.5',
-                        ),
-                      ),
-                    },
-                    'finish_reason': 'stop',
-                  },
-                ],
-                'usage': {'prompt_tokens': 12, 'completion_tokens': 34},
-              }),
-            ),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }),
-        baseUrl: 'https://vision.example.com/v1',
-        apiKey: 'byok-key',
-        model: 'mimo-v2.5',
-      );
-
-      final result = await service.understand(
-        articleId: 'article-1',
-        images: [
-          ImageUnderstandingUpload(attachment: attachment, bytes: bytes),
-        ],
-        locale: 'zh-CN',
-      );
-
-      final messages = sentBody['messages'] as List;
-      final systemPrompt = (messages.first as Map)['content'] as String;
-      expect(systemPrompt, contains('图片理解与忠实转写引擎'));
-      expect(systemPrompt, contains('不得遗漏、合并或改变顺序'));
-      expect(systemPrompt, isNot(contains('ä½')));
-      final userContent = (messages.last as Map)['content'] as List;
-      final imageBlock = userContent.whereType<Map>().firstWhere(
-        (block) => block['type'] == 'image_url',
-      );
-      final imageUrl = (imageBlock['image_url'] as Map)['url'] as String;
-      expect(imageUrl, startsWith('data:image/jpeg;base64,'));
-      expect(sentBody['max_completion_tokens'], 16384);
-      expect(sentBody['thinking'], {'type': 'disabled'});
-      expect(result.provider, 'mimo');
-      expect(result.model, 'mimo-v2.5');
-      expect(result.requestId, 'byok-request-1');
       service.dispose();
     });
   });

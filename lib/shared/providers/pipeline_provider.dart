@@ -1,6 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
-import '../../data/models/folder.dart';
 import '../../data/services/backup_service.dart';
 import '../../data/services/chat_attachment_pipeline.dart';
 import '../../data/services/content_extractor.dart';
@@ -22,32 +20,18 @@ final imageUnderstandingServiceProvider = Provider<ImageUnderstandingGateway?>((
   ref,
 ) {
   final settings = ref.watch(settingsProvider).valueOrNull;
-  if (settings == null) return null;
-  if (ref.watch(hostedAiEnabledProvider)) {
-    final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
-    final model = resolveHostedVisionModel(
-      capabilities,
-      settings.hostedVisionModel,
-    );
-    if (model == null) return null;
-    final service = ImageUnderstandingService(
-      getSession: () => ref.read(currentSessionProvider),
-      refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
-      provider: imageProviderForModel(model),
-      model: model,
-    );
-    ref.onDispose(service.dispose);
-    return service;
-  }
-  if (settings.imageAiBaseUrl.trim().isEmpty ||
-      settings.imageAiApiKey.trim().isEmpty ||
-      settings.imageAiModel.trim().isEmpty) {
-    return null;
-  }
-  final service = OpenAiImageUnderstandingService(
-    baseUrl: settings.imageAiBaseUrl,
-    apiKey: settings.imageAiApiKey,
-    model: settings.imageAiModel,
+  if (settings == null || !ref.watch(hostedAiEnabledProvider)) return null;
+  final capabilities = ref.watch(hostedAiCapabilitiesProvider).valueOrNull;
+  final model = resolveHostedVisionModel(
+    capabilities,
+    settings.hostedVisionModel,
+  );
+  if (model == null) return null;
+  final service = ImageUnderstandingService(
+    getSession: () => ref.read(currentSessionProvider),
+    refreshSession: () => ref.read(authControllerProvider.notifier).refresh(),
+    provider: imageProviderForModel(model),
+    model: model,
   );
   ref.onDispose(service.dispose);
   return service;
@@ -76,11 +60,6 @@ final processingPipelineProvider = Provider<ProcessingPipeline>((ref) {
     index: index,
     aiGateway: aiGateway,
     imageUnderstanding: imageUnderstanding,
-    createFolder: (name) async {
-      final folder = Folder(id: const Uuid().v4(), name: name);
-      await ref.read(foldersProvider.notifier).add(folder);
-      return folder;
-    },
   );
   ref.onDispose(pipeline.dispose);
   return pipeline;

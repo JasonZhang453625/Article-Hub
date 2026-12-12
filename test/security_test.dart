@@ -5,45 +5,13 @@ import 'package:memora/data/models/source_platform.dart';
 import 'package:memora/data/services/backup_data.dart';
 
 /// Phase 2.4 security tests:
-/// - Generic settings JSON must omit API keys.
-/// - Explicit full backups include API keys so they can restore the complete
-///   configuration and therefore must be handled as secrets.
-/// - Account sync excludes provider API keys from its dedicated serialization
-///   path; only non-secret provider configuration may leave the device.
+/// - Settings JSON and full backups never emit BYOK provider API keys.
+/// - Importing older backups that still contain legacy API key fields must not
+///   crash and must discard those keys on re-export.
 /// - Vector data (from IndexRecord) must never enter the backup.
 void main() {
-  group('Security: API key serialization boundaries', () {
-    test('does not bundle a default embedding provider credential', () {
-      final settings = AppSettings();
-
-      expect(AppSettings.defaultEmbeddingApiKey, isEmpty);
-      expect(settings.effectiveEmbeddingApiKey, isEmpty);
-      expect(settings.hasCustomEmbeddingConfig, isFalse);
-    });
-
-    test('aiApiKey is omitted from AppSettings.toJson()', () {
-      final settings = AppSettings(
-        aiBaseUrl: 'https://api.openai.com',
-        aiApiKey: 'sk-secret-key-12345',
-        aiModel: 'gpt-4o-mini',
-      );
-      final json = settings.toJson();
-      expect(json.containsKey('aiApiKey'), isFalse);
-      expect(json.toString().contains('sk-secret-key-12345'), isFalse);
-    });
-
-    test('embeddingApiKey is omitted from AppSettings.toJson()', () {
-      final settings = AppSettings(
-        embeddingBaseUrl: 'https://api.openai.com',
-        embeddingApiKey: 'sk-embedding-secret-99',
-        embeddingModel: 'text-embedding-3-small',
-      );
-      final json = settings.toJson();
-      expect(json.containsKey('embeddingApiKey'), isFalse);
-      expect(json.toString().contains('sk-embedding-secret-99'), isFalse);
-    });
-
-    test('explicit full backup includes API keys for complete restore', () {
+  group('Security: settings serialization boundaries', () {
+    test('AppSettings and BackupData never serialize legacy API keys', () {
       final backup = BackupData.create(
         articles: [
           Article(
@@ -56,41 +24,27 @@ void main() {
         filterGroups: const [],
         folders: const [],
         settings: AppSettings(
-          aiBaseUrl: 'https://api.openai.com',
-          aiApiKey: 'sk-LIVE-KEY-abc123',
-          aiModel: 'gpt-4o',
-          embeddingBaseUrl: 'https://embed.provider.com',
-          embeddingApiKey: 'sk-EMBED-KEY-xyz789',
-          embeddingModel: 'text-embedding-3-small',
+          hostedAiModel: 'deepseek-v4-flash',
+          hostedChatModel: 'deepseek-v4-pro',
+          hostedVisionModel: 'sensenova-6.8-flash-lite',
         ),
       );
 
       final jsonString = backup.toJsonString();
-      expect(
-        jsonString.contains('"aiApiKey"'),
-        isTrue,
-        reason: 'A full backup must preserve the AI API key field',
-      );
-      expect(
-        jsonString.contains('"embeddingApiKey"'),
-        isTrue,
-        reason: 'A full backup must preserve the embedding API key field',
-      );
-      expect(
-        jsonString.contains('sk-LIVE-KEY-abc123'),
-        isTrue,
-        reason: 'A full backup must restore the AI API key value',
-      );
-      expect(
-        jsonString.contains('sk-EMBED-KEY-xyz789'),
-        isTrue,
-        reason: 'A full backup must restore the embedding API key value',
-      );
+      for (final legacyKey in const [
+        '"aiApiKey"',
+        '"chatAiApiKey"',
+        '"imageAiApiKey"',
+        '"embeddingApiKey"',
+        '"tavilyApiKey"',
+        '"aiProviderMode"',
+      ]) {
+        expect(jsonString.contains(legacyKey), isFalse);
+      }
+      expect(jsonString.contains('deepseek-v4-flash'), isTrue);
     });
 
-    test('importing a backup with API key fields does not crash', () {
-      // Older or manually-crafted backups might have the keys; the importer
-      // must not crash, but should read them defensively.
+    test('importing a legacy backup with API key fields discards secrets', () {
       const jsonStr = '''
       {
         "schemaVersion": 2,
@@ -100,15 +54,21 @@ void main() {
         "settings": {
           "aiApiKey": "sk-imported-ai",
           "embeddingApiKey": "sk-imported-embedding",
-          "fontSize": 16
+          "tavilyApiKey": "tvly-imported",
+          "fontSize": 16,
+          "hostedChatModel": "deepseek-v4-flash"
         }
       }
       ''';
       final backup = BackupData.fromJsonString(jsonStr);
       expect(backup.settings, isNotNull);
       expect(backup.settings!.fontSize, 16.0);
-      expect(backup.settings!.aiApiKey, 'sk-imported-ai');
-      expect(backup.settings!.embeddingApiKey, 'sk-imported-embedding');
+      expect(backup.settings!.hostedChatModel, 'deepseek-v4-flash');
+
+      final reExported = backup.toJsonString();
+      expect(reExported.contains('sk-imported-ai'), isFalse);
+      expect(reExported.contains('sk-imported-embedding'), isFalse);
+      expect(reExported.contains('tvly-imported'), isFalse);
     });
   });
 
@@ -124,7 +84,6 @@ void main() {
         processingStatus: ProcessingStatus.completed,
       );
       final json = article.toJson();
-      // No vector, no embedding, no index data in the export.
       expect(json.containsKey('vector'), isFalse);
       expect(json.containsKey('embedding'), isFalse);
       expect(json.containsKey('indexRecord'), isFalse);

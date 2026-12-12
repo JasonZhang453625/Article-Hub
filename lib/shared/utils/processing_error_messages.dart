@@ -110,7 +110,7 @@ String _localizedReason(String error) {
     'service is not configured',
     'service not configured',
   ])) {
-    return '相关服务尚未配置，请先检查 AI 设置。';
+    return 'AI 服务暂不可用，请确认已登录账号后重试。';
   }
   if (_containsAny(error, ['provider_response_too_large'])) {
     return '服务返回的内容超出限制，请稍后重试。';
@@ -233,7 +233,7 @@ String _localizedReason(String error) {
     'image understanding service is not configured',
     'local image recognition is not configured',
   ])) {
-    return '图片识别服务尚未配置。';
+    return '图片识别服务暂不可用，请确认已登录账号后重试。';
   }
   if (_containsAny(error, [
     'file not found',
@@ -254,7 +254,7 @@ String _localizedReason(String error) {
       RegExp(r'(^|\D)400(\D|$)').hasMatch(error)) {
     return '请求内容无效，请检查内容后重试。';
   }
-  return '任务未完成，请重试；若反复失败，请检查网络和 AI 设置。';
+  return '任务未完成，请重试；若反复失败，请检查网络和账号登录状态。';
 }
 
 bool _containsAny(String value, List<String> patterns) =>

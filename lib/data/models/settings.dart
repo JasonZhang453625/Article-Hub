@@ -6,6 +6,10 @@ import 'source_platform.dart';
 class AppSettings {
   static const int typeId = 2;
 
+  // Read-time migration marker only. Never serialize it or copy it to new records.
+  bool _hasLegacyProviderFields = false;
+  bool get hasLegacyProviderFields => _hasLegacyProviderFields;
+
   static const String defaultHostedTextModel = 'deepseek-v4-pro';
   static const String defaultHostedVisionModel = 'sensenova-6.8-flash-lite';
   static const List<String> hostedTextModels = [
@@ -46,14 +50,6 @@ class AppSettings {
     return normalized;
   }
 
-  /// Suggested OpenAI-compatible embedding configuration.
-  ///
-  /// No provider credential may be bundled in the client. Without a user BYOK
-  /// key, retrieval falls back to the local keyword path.
-  static const String defaultEmbeddingBaseUrl = 'https://api.siliconflow.cn/v1';
-  static const String defaultEmbeddingApiKey = '';
-  static const String defaultEmbeddingModel = 'BAAI/bge-m3';
-
   double fontSize;
   int webZoomPercent;
 
@@ -66,57 +62,12 @@ class AppSettings {
   /// save a detected URL.
   bool clipboardDetectionEnabled;
 
-  /// AI configuration for auto-summarization (BYOK).
-  ///
-  /// The API key is stored locally on the device and sent directly to the
-  /// user's chosen AI provider. Account sync never carries provider keys;
-  /// only an explicit user-requested local backup includes them. We deliberately
-  /// do NOT additionally encrypt it: the threat model is "attacker has the unlocked
-  /// device or root access", against which app-level encryption provides no
-  /// real protection (the decryption path lives in the same app). The one
-  /// protection that does matter is controlling which serialization path is
-  /// used: [toJson] and [toSyncJson] exclude the key, while the user-requested
-  /// full local backup uses [toBackupJson].
-  /// See `docs/PRD.md` (AI key storage decision) for the full rationale.
-  String aiBaseUrl;
-  String aiApiKey;
-  String aiModel;
-
-  /// AI configuration for knowledge-base chat (BYOK).
-  String chatAiBaseUrl;
-  String chatAiApiKey;
-  String chatAiModel;
-
-  /// AI configuration for image understanding (BYOK).
-  String imageAiBaseUrl;
-  String imageAiApiKey;
-  String imageAiModel;
-
-  /// AI provider mode: 0 = BYOK (direct connection with the user's own key),
-  /// 1 = hosted (requests are proxied through the Memora backend).
-  int aiProviderMode;
-
-  /// Backend-hosted model id used when [aiProviderMode] is hosted.
+  /// Backend-provided model id used for AI memory summarization.
   String hostedAiModel;
 
-  /// Backend-hosted model ids for chat and image understanding.
+  /// Backend-provided model ids for chat and image understanding.
   String hostedChatModel;
   String hostedVisionModel;
-
-  /// Embedding configuration for semantic search / RAG (BYOK).
-  ///
-  /// Follows the same threat model as [aiApiKey]. Generic and account-sync JSON
-  /// omit the key; an explicit full local backup includes it via
-  /// [toBackupJson].
-  String embeddingBaseUrl;
-  String embeddingApiKey;
-  String embeddingModel;
-
-  /// Tavily API key for the RAG chat web-search fallback (BYOK).
-  ///
-  /// Same threat model as [aiApiKey]: omitted from generic/account-sync JSON,
-  /// included only in an explicit full local backup via [toBackupJson].
-  String tavilyApiKey;
 
   /// Language: 0 = follow system, 1 = Chinese, 2 = English
   int languageIndex;
@@ -158,23 +109,9 @@ class AppSettings {
     this.webZoomPercent = 100,
     this.themeModeIndex = 1,
     this.clipboardDetectionEnabled = true,
-    this.aiBaseUrl = '',
-    this.aiApiKey = '',
-    this.aiModel = 'gpt-4o-mini',
-    this.chatAiBaseUrl = '',
-    this.chatAiApiKey = '',
-    this.chatAiModel = 'gpt-4o-mini',
-    this.imageAiBaseUrl = '',
-    this.imageAiApiKey = '',
-    this.imageAiModel = 'mimo-v2.5',
-    this.aiProviderMode = 0,
     this.hostedAiModel = defaultHostedTextModel,
     this.hostedChatModel = defaultHostedTextModel,
     this.hostedVisionModel = defaultHostedVisionModel,
-    this.embeddingBaseUrl = '',
-    this.embeddingApiKey = '',
-    this.embeddingModel = '',
-    this.tavilyApiKey = '',
     this.languageIndex = 0,
     this.summaryVerbosityIndex = 0,
     this.chatAnswerLengthIndex = 0,
@@ -254,29 +191,6 @@ class AppSettings {
         .toList(growable: false);
   }
 
-  /// Returns true when the user has provided custom embedding config (BYOK).
-  bool get hasCustomEmbeddingConfig =>
-      embeddingBaseUrl.trim().isNotEmpty &&
-      embeddingApiKey.trim().isNotEmpty &&
-      embeddingModel.trim().isNotEmpty;
-
-  /// Returns the effective embedding base URL (user-provided or built-in default).
-  String get effectiveEmbeddingBaseUrl => embeddingBaseUrl.trim().isNotEmpty
-      ? embeddingBaseUrl
-      : defaultEmbeddingBaseUrl;
-
-  /// Returns the user-provided embedding API key.
-  ///
-  /// The empty default is intentional: a shared key in an application binary
-  /// is recoverable by every installer.
-  String get effectiveEmbeddingApiKey => embeddingApiKey.trim().isNotEmpty
-      ? embeddingApiKey
-      : defaultEmbeddingApiKey;
-
-  /// Returns the effective embedding model (user-provided or built-in default).
-  String get effectiveEmbeddingModel =>
-      embeddingModel.trim().isNotEmpty ? embeddingModel : defaultEmbeddingModel;
-
   ThemeMode get themeMode {
     switch (themeModeIndex) {
       case 1:
@@ -306,23 +220,9 @@ class AppSettings {
     int? webZoomPercent,
     int? themeModeIndex,
     bool? clipboardDetectionEnabled,
-    String? aiBaseUrl,
-    String? aiApiKey,
-    String? aiModel,
-    String? chatAiBaseUrl,
-    String? chatAiApiKey,
-    String? chatAiModel,
-    String? imageAiBaseUrl,
-    String? imageAiApiKey,
-    String? imageAiModel,
-    int? aiProviderMode,
     String? hostedAiModel,
     String? hostedChatModel,
     String? hostedVisionModel,
-    String? embeddingBaseUrl,
-    String? embeddingApiKey,
-    String? embeddingModel,
-    String? tavilyApiKey,
     int? languageIndex,
     int? summaryVerbosityIndex,
     int? chatAnswerLengthIndex,
@@ -343,23 +243,9 @@ class AppSettings {
       themeModeIndex: themeModeIndex ?? this.themeModeIndex,
       clipboardDetectionEnabled:
           clipboardDetectionEnabled ?? this.clipboardDetectionEnabled,
-      aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
-      aiApiKey: aiApiKey ?? this.aiApiKey,
-      aiModel: aiModel ?? this.aiModel,
-      chatAiBaseUrl: chatAiBaseUrl ?? this.chatAiBaseUrl,
-      chatAiApiKey: chatAiApiKey ?? this.chatAiApiKey,
-      chatAiModel: chatAiModel ?? this.chatAiModel,
-      imageAiBaseUrl: imageAiBaseUrl ?? this.imageAiBaseUrl,
-      imageAiApiKey: imageAiApiKey ?? this.imageAiApiKey,
-      imageAiModel: imageAiModel ?? this.imageAiModel,
-      aiProviderMode: aiProviderMode ?? this.aiProviderMode,
       hostedAiModel: hostedAiModel ?? this.hostedAiModel,
       hostedChatModel: hostedChatModel ?? this.hostedChatModel,
       hostedVisionModel: hostedVisionModel ?? this.hostedVisionModel,
-      embeddingBaseUrl: embeddingBaseUrl ?? this.embeddingBaseUrl,
-      embeddingApiKey: embeddingApiKey ?? this.embeddingApiKey,
-      embeddingModel: embeddingModel ?? this.embeddingModel,
-      tavilyApiKey: tavilyApiKey ?? this.tavilyApiKey,
       languageIndex: languageIndex ?? this.languageIndex,
       summaryVerbosityIndex:
           summaryVerbosityIndex ?? this.summaryVerbosityIndex,
@@ -381,28 +267,16 @@ class AppSettings {
     );
   }
 
-  /// Serializes settings without provider secrets.
-  ///
-  /// Provider API keys intentionally stay local to this device and are not
-  /// included here.
+  /// Serializes application preferences and backend model selections.
   Map<String, dynamic> toJson() {
     return {
       'fontSize': fontSize,
       'webZoomPercent': webZoomPercent,
       'themeModeIndex': themeModeIndex,
       'clipboardDetectionEnabled': clipboardDetectionEnabled,
-      'aiBaseUrl': aiBaseUrl,
-      'aiModel': aiModel,
-      'chatAiBaseUrl': chatAiBaseUrl,
-      'chatAiModel': chatAiModel,
-      'imageAiBaseUrl': imageAiBaseUrl,
-      'imageAiModel': imageAiModel,
-      'aiProviderMode': aiProviderMode,
       'hostedAiModel': hostedAiModel,
       'hostedChatModel': hostedChatModel,
       'hostedVisionModel': hostedVisionModel,
-      'embeddingBaseUrl': embeddingBaseUrl,
-      'embeddingModel': embeddingModel,
       'languageIndex': languageIndex,
       'summaryVerbosityIndex': summaryVerbosityIndex,
       'chatAnswerLengthIndex': chatAnswerLengthIndex,
@@ -419,26 +293,16 @@ class AppSettings {
     };
   }
 
-  /// Serializes every setting needed to restore a complete local backup,
-  /// including provider API keys and their base URL/model selections.
-  Map<String, dynamic> toBackupJson() {
-    return {
-      ...toJson(),
-      'aiApiKey': aiApiKey,
-      'chatAiApiKey': chatAiApiKey,
-      'imageAiApiKey': imageAiApiKey,
-      'embeddingApiKey': embeddingApiKey,
-      'tavilyApiKey': tavilyApiKey,
-    };
-  }
+  /// Serializes every setting needed to restore a local backup.
+  Map<String, dynamic> toBackupJson() => toJson();
 
-  /// Serializes only the non-secret cross-device configuration.
-  ///
-  /// Provider credentials are device-local and must never enter account sync.
+  /// Serializes cross-device configuration for account sync.
   Map<String, dynamic> toSyncJson() {
     return {'schemaVersion': 2, ...toJson()};
   }
 
+  /// Parses settings JSON while safely ignoring legacy BYOK fields from older
+  /// backups or sync payloads.
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     return AppSettings(
       fontSize: (json['fontSize'] as num?)?.toDouble() ?? 14.0,
@@ -447,32 +311,6 @@ class AppSettings {
       clipboardDetectionEnabled: json['clipboardDetectionEnabled'] is bool
           ? json['clipboardDetectionEnabled'] as bool
           : true,
-      aiBaseUrl: json['aiBaseUrl'] is String ? json['aiBaseUrl'] as String : '',
-      aiApiKey: json['aiApiKey'] is String ? json['aiApiKey'] as String : '',
-      aiModel: json['aiModel'] is String
-          ? json['aiModel'] as String
-          : 'gpt-4o-mini',
-      chatAiBaseUrl: json['chatAiBaseUrl'] is String
-          ? json['chatAiBaseUrl'] as String
-          : (json['aiBaseUrl'] is String ? json['aiBaseUrl'] as String : ''),
-      chatAiApiKey: json['chatAiApiKey'] is String
-          ? json['chatAiApiKey'] as String
-          : (json['aiApiKey'] is String ? json['aiApiKey'] as String : ''),
-      chatAiModel: json['chatAiModel'] is String
-          ? json['chatAiModel'] as String
-          : (json['aiModel'] is String
-                ? json['aiModel'] as String
-                : 'gpt-4o-mini'),
-      imageAiBaseUrl: json['imageAiBaseUrl'] is String
-          ? json['imageAiBaseUrl'] as String
-          : '',
-      imageAiApiKey: json['imageAiApiKey'] is String
-          ? json['imageAiApiKey'] as String
-          : '',
-      imageAiModel: json['imageAiModel'] is String
-          ? json['imageAiModel'] as String
-          : 'mimo-v2.5',
-      aiProviderMode: (json['aiProviderMode'] as num?)?.toInt() == 1 ? 1 : 0,
       hostedAiModel: normalizeHostedTextModel(
         json['hostedAiModel'] is String
             ? json['hostedAiModel'] as String
@@ -490,18 +328,6 @@ class AppSettings {
             ? json['hostedVisionModel'] as String
             : null,
       ),
-      embeddingBaseUrl: json['embeddingBaseUrl'] is String
-          ? json['embeddingBaseUrl'] as String
-          : '',
-      embeddingApiKey: json['embeddingApiKey'] is String
-          ? json['embeddingApiKey'] as String
-          : '',
-      embeddingModel: json['embeddingModel'] is String
-          ? json['embeddingModel'] as String
-          : '',
-      tavilyApiKey: json['tavilyApiKey'] is String
-          ? json['tavilyApiKey'] as String
-          : '',
       languageIndex: (json['languageIndex'] as num?)?.toInt() ?? 0,
       summaryVerbosityIndex:
           (json['summaryVerbosityIndex'] as num?)?.toInt() ?? 0,
@@ -536,6 +362,15 @@ class AppSettingsAdapter extends TypeAdapter<AppSettings> {
   @override
   final int typeId = AppSettings.typeId;
 
+  // Retired BYOK field indices kept permanently reserved for binary
+  // compatibility with older Hive boxes:
+  // 6: aiBaseUrl, 7: aiApiKey, 8: aiModel,
+  // 10: embeddingBaseUrl, 11: embeddingApiKey, 12: embeddingModel,
+  // 22: tavilyApiKey, 23: aiProviderMode,
+  // 25: chatAiBaseUrl, 26: chatAiApiKey, 27: chatAiModel,
+  // 28: imageAiBaseUrl, 29: imageAiApiKey, 30: imageAiModel.
+  // Never reuse these numbers for new fields.
+
   @override
   AppSettings read(BinaryReader reader) {
     final numOfFields = reader.readByte();
@@ -544,54 +379,55 @@ class AppSettingsAdapter extends TypeAdapter<AppSettings> {
       fields[reader.readByte()] = reader.read();
     }
     return AppSettings(
-      fontSize: (fields[0] as num?)?.toDouble() ?? 14.0,
-      webZoomPercent: (fields[1] as num?)?.toInt() ?? 100,
-      themeModeIndex: (fields[2] as num?)?.toInt() ?? 1,
-      sourcePlatformOrder: (fields[3] as List?)?.cast<String>(),
-      hiddenSourcePlatforms: (fields[4] as List?)?.cast<String>(),
-      clipboardDetectionEnabled: (fields[5] as bool?) ?? true,
-      aiBaseUrl: (fields[6] as String?) ?? '',
-      aiApiKey: (fields[7] as String?) ?? '',
-      aiModel: (fields[8] as String?) ?? 'gpt-4o-mini',
-      languageIndex: (fields[9] as num?)?.toInt() ?? 0,
-      summaryVerbosityIndex: (fields[13] as num?)?.toInt() ?? 0,
-      chatAnswerLengthIndex: (fields[14] as num?)?.toInt() ?? 0,
-      chatKnowledgeSourceIndex: (fields[15] as num?)?.toInt() ?? 0,
-      hideInboxTab: (fields[16] as bool?) ?? false,
-      fontWeightIndex: (fields[17] as num?)?.toInt() ?? 0,
-      startupTabIndex: (fields[18] as num?)?.toInt() ?? 0,
-      memorySortNewestFirst: (fields[21] as bool?) ?? true,
-      firstLaunchMs: fields[19] as int?,
-      totalTokensUsed: (fields[20] as num?)?.toInt() ?? 0,
-      embeddingBaseUrl: (fields[10] as String?) ?? '',
-      embeddingApiKey: (fields[11] as String?) ?? '',
-      embeddingModel: (fields[12] as String?) ?? '',
-      tavilyApiKey: (fields[22] as String?) ?? '',
-      aiProviderMode: (fields[23] as num?)?.toInt() == 1 ? 1 : 0,
-      hostedAiModel: AppSettings.normalizeHostedTextModel(
-        fields[24] as String?,
-      ),
-      chatAiBaseUrl: (fields[25] as String?) ?? (fields[6] as String?) ?? '',
-      chatAiApiKey: (fields[26] as String?) ?? (fields[7] as String?) ?? '',
-      chatAiModel:
-          (fields[27] as String?) ?? (fields[8] as String?) ?? 'gpt-4o-mini',
-      imageAiBaseUrl: (fields[28] as String?) ?? '',
-      imageAiApiKey: (fields[29] as String?) ?? '',
-      imageAiModel: (fields[30] as String?) ?? 'mimo-v2.5',
-      hostedChatModel: AppSettings.normalizeHostedTextModel(
-        (fields[31] as String?) ?? (fields[24] as String?),
-      ),
-      hostedVisionModel: AppSettings.normalizeHostedVisionModel(
-        fields[32] as String?,
-      ),
-      cloudSyncEnabled: (fields[33] as bool?) ?? false,
-    );
+        fontSize: (fields[0] as num?)?.toDouble() ?? 14.0,
+        webZoomPercent: (fields[1] as num?)?.toInt() ?? 100,
+        themeModeIndex: (fields[2] as num?)?.toInt() ?? 1,
+        sourcePlatformOrder: (fields[3] as List?)?.cast<String>(),
+        hiddenSourcePlatforms: (fields[4] as List?)?.cast<String>(),
+        clipboardDetectionEnabled: (fields[5] as bool?) ?? true,
+        languageIndex: (fields[9] as num?)?.toInt() ?? 0,
+        summaryVerbosityIndex: (fields[13] as num?)?.toInt() ?? 0,
+        chatAnswerLengthIndex: (fields[14] as num?)?.toInt() ?? 0,
+        chatKnowledgeSourceIndex: (fields[15] as num?)?.toInt() ?? 0,
+        hideInboxTab: (fields[16] as bool?) ?? false,
+        fontWeightIndex: (fields[17] as num?)?.toInt() ?? 0,
+        startupTabIndex: (fields[18] as num?)?.toInt() ?? 0,
+        firstLaunchMs: fields[19] as int?,
+        totalTokensUsed: (fields[20] as num?)?.toInt() ?? 0,
+        memorySortNewestFirst: (fields[21] as bool?) ?? true,
+        hostedAiModel: AppSettings.normalizeHostedTextModel(
+          fields[24] as String?,
+        ),
+        hostedChatModel: AppSettings.normalizeHostedTextModel(
+          (fields[31] as String?) ?? (fields[24] as String?),
+        ),
+        hostedVisionModel: AppSettings.normalizeHostedVisionModel(
+          fields[32] as String?,
+        ),
+        cloudSyncEnabled: (fields[33] as bool?) ?? false,
+      )
+      .._hasLegacyProviderFields = const [
+        6,
+        7,
+        8,
+        10,
+        11,
+        12,
+        22,
+        23,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+      ].any(fields.containsKey);
   }
 
   @override
   void write(BinaryWriter writer, AppSettings obj) {
     writer
-      ..writeByte(34)
+      ..writeByte(20)
       ..writeByte(0)
       ..write(obj.fontSize)
       ..writeByte(1)
@@ -604,20 +440,8 @@ class AppSettingsAdapter extends TypeAdapter<AppSettings> {
       ..write(obj.hiddenSourcePlatforms)
       ..writeByte(5)
       ..write(obj.clipboardDetectionEnabled)
-      ..writeByte(6)
-      ..write(obj.aiBaseUrl)
-      ..writeByte(7)
-      ..write(obj.aiApiKey)
-      ..writeByte(8)
-      ..write(obj.aiModel)
       ..writeByte(9)
       ..write(obj.languageIndex)
-      ..writeByte(10)
-      ..write(obj.embeddingBaseUrl)
-      ..writeByte(11)
-      ..write(obj.embeddingApiKey)
-      ..writeByte(12)
-      ..write(obj.embeddingModel)
       ..writeByte(13)
       ..write(obj.summaryVerbosityIndex)
       ..writeByte(14)
@@ -636,24 +460,8 @@ class AppSettingsAdapter extends TypeAdapter<AppSettings> {
       ..write(obj.totalTokensUsed)
       ..writeByte(21)
       ..write(obj.memorySortNewestFirst)
-      ..writeByte(22)
-      ..write(obj.tavilyApiKey)
-      ..writeByte(23)
-      ..write(obj.aiProviderMode)
       ..writeByte(24)
       ..write(obj.hostedAiModel)
-      ..writeByte(25)
-      ..write(obj.chatAiBaseUrl)
-      ..writeByte(26)
-      ..write(obj.chatAiApiKey)
-      ..writeByte(27)
-      ..write(obj.chatAiModel)
-      ..writeByte(28)
-      ..write(obj.imageAiBaseUrl)
-      ..writeByte(29)
-      ..write(obj.imageAiApiKey)
-      ..writeByte(30)
-      ..write(obj.imageAiModel)
       ..writeByte(31)
       ..write(obj.hostedChatModel)
       ..writeByte(32)

@@ -387,14 +387,13 @@ void main() {
       final local = AppSettings(fontSize: 18.0).toSyncJson();
       final remote = {
         'schemaVersion': 1,
-        ...AppSettings(
-          aiBaseUrl: 'https://remote.example',
-          aiApiKey: 'sk-remote-ai',
-          chatAiApiKey: 'sk-remote-chat',
-          imageAiApiKey: 'sk-remote-image',
-          embeddingApiKey: 'sk-remote-embedding',
-          tavilyApiKey: 'tvly-remote',
-        ).toBackupJson(),
+        ...AppSettings(hostedChatModel: 'deepseek-v4-flash').toBackupJson(),
+        'aiBaseUrl': 'https://remote.example',
+        'aiApiKey': 'sk-remote-ai',
+        'chatAiApiKey': 'sk-remote-chat',
+        'imageAiApiKey': 'sk-remote-image',
+        'embeddingApiKey': 'sk-remote-embedding',
+        'tavilyApiKey': 'tvly-remote',
       };
       await outbox.enqueue(
         SyncOutboxRecord.create(

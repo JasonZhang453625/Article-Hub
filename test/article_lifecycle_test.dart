@@ -13,10 +13,11 @@ import 'package:memora/data/models/passage.dart';
 import 'package:memora/data/models/settings.dart';
 import 'package:memora/data/models/source_platform.dart';
 import 'package:memora/data/repositories/passage_repository.dart';
-import 'package:memora/data/services/ai_service.dart';
 import 'package:memora/data/services/attachment_store.dart';
 import 'package:memora/data/services/backup_data.dart';
 import 'package:memora/data/services/embedding_service.dart';
+import 'package:memora/data/services/hosted_ai_service.dart';
+import 'package:memora/data/services/hosted_task_run_service.dart';
 import 'package:memora/data/services/http_client.dart';
 import 'package:memora/data/services/index_service.dart';
 import 'package:memora/data/services/metadata_service.dart';
@@ -29,45 +30,73 @@ import 'package:memora/shared/providers/settings_providers.dart';
 import 'package:memora/shared/providers/sync_providers.dart';
 import 'package:memora/shared/utils/url_helpers.dart';
 
-class _PausedAI implements AiGateway {
+class _PausedHostedTaskGateway implements HostedTaskGateway {
   final start = Completer<void>();
   int classificationCalls = 0;
   final finish = Completer<void>();
-  @override
-  bool get isConfigured => true;
-  @override
-  Future<AiSummaryResult> summarizeWithTitle(
-    String title,
-    String content, {
-    String languageHint = '',
-  }) async {
-    start.complete();
-    await finish.future;
-    return AiSummaryResult(
-      title: 'Generated',
-      tags: const ['generated'],
-      memory: MemoryDocument.ai(
-        overview: 'Sample result',
-        keyPoints: const [],
-        conclusion: 'End',
-      ),
-    );
-  }
 
   @override
-  Future<String?> chat({
-    required String systemPrompt,
-    required String userMessage,
-    List<Map<String, String>> history = const [],
-    double temperature = 0.3,
-    int maxTokens = 800,
+  Future<HostedTaskRunResult> run({
+    required HostedTaskProfile profile,
+    required String idempotencyKey,
+    required Map<String, dynamic> input,
+    HostedTaskOperationContext? operation,
   }) async {
-    classificationCalls++;
-    return 'Auto';
+    switch (profile) {
+      case HostedTaskProfile.summaryChunk:
+        if (!start.isCompleted) start.complete();
+        await finish.future;
+        return HostedTaskRunResult(
+          runId: 'run-chunk',
+          profile: profile,
+          profileVersion: 1,
+          resultSchemaVersion: 1,
+          result: const {'summaryMarkdown': 'Chunk summary'},
+        );
+      case HostedTaskProfile.summaryFinal:
+        return HostedTaskRunResult(
+          runId: 'run-final',
+          profile: profile,
+          profileVersion: 1,
+          resultSchemaVersion: 1,
+          result: const {
+            'title': 'Generated',
+            'overview': 'Sample result',
+            'keyPoints': [
+              {'topic': 'Key', 'content': 'Point'},
+            ],
+            'conclusion': 'End',
+          },
+        );
+      case HostedTaskProfile.memoryTags:
+        return HostedTaskRunResult(
+          runId: 'run-tags',
+          profile: profile,
+          profileVersion: 1,
+          resultSchemaVersion: 1,
+          result: const {
+            'tags': ['generated'],
+          },
+        );
+      case HostedTaskProfile.memoryFolder:
+        classificationCalls++;
+        return HostedTaskRunResult(
+          runId: 'run-folder',
+          profile: profile,
+          profileVersion: 1,
+          resultSchemaVersion: 1,
+          result: const {'folderId': 'automatic'},
+        );
+      case HostedTaskProfile.retrievalRewrite:
+        return HostedTaskRunResult(
+          runId: 'run-rewrite',
+          profile: profile,
+          profileVersion: 1,
+          resultSchemaVersion: 1,
+          result: const {'query': 'sample'},
+        );
+    }
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FixedEmbedding extends EmbeddingService {
@@ -86,7 +115,8 @@ void main() {
   late HiveArticleRepository repo;
   late ArticlesNotifier articles;
   late SyncOutboxService outbox;
-  late _PausedAI ai;
+  late _PausedHostedTaskGateway ai;
+  late HostedAiService hostedAi;
   late ProcessingPipeline pipeline;
   const channel = MethodChannel('plugins.flutter.io/path_provider');
 
@@ -125,12 +155,19 @@ void main() {
     await c.read(articleRepositoryProvider.future);
     await Future<void>.delayed(Duration.zero);
     outbox = c.read(syncOutboxProvider);
-    ai = _PausedAI();
+    ai = _PausedHostedTaskGateway();
+    hostedAi = HostedAiService(
+      getSession: () => null,
+      refreshSession: () async => null,
+      model: AppSettings.defaultHostedTextModel,
+      purpose: HostedAiPurpose.summary,
+      taskGateway: ai,
+    );
     pipeline = ProcessingPipeline(
       articles: articles,
       getSettings: () => AppSettings(),
       getFolders: () => [Folder(id: 'automatic', name: 'Auto')],
-      aiGateway: ai,
+      aiGateway: hostedAi,
       metadata: MetadataService(
         http: AppHttpClient(
           client: MockClient((_) async => http.Response('offline', 404)),
@@ -186,7 +223,6 @@ void main() {
     final stored = repo.getById(a.id)!;
     expect(stored.title, 'My title');
     expect(stored.tags, ['my-tag', 'generated']);
-    expect(ai.classificationCalls, 0);
     expect(
       [stored.notes, stored.isFavorite, stored.folderId],
       ['second', true, 'my-folder'],
@@ -282,7 +318,7 @@ void main() {
     expect(await articles.addMany(urls), 0);
     expect(repo.getAll().length, 2);
   });
-  test('BYOK merges tags and keeps an explicitly chosen folder', () async {
+  test('hosted pipeline merges tags and keeps an explicitly chosen folder', () async {
     final a = sample(
       'ownership',
     ).copyWith(tags: ['my-tag'], folderId: 'manual');
@@ -294,13 +330,14 @@ void main() {
         Folder(id: 'manual', name: 'Personal'),
         Folder(id: 'automatic', name: 'Auto'),
       ],
-      aiGateway: ai,
+      aiGateway: hostedAi,
     );
     ai.finish.complete();
     await p.processFile(a, 'body');
     final stored = repo.getById(a.id)!;
     expect(stored.tags, ['my-tag', 'generated']);
     expect(stored.folderId, 'manual');
+    expect(stored.suggestedFolderId, 'automatic');
     p.dispose();
   });
   test('clearing a folder also clears the pending outbox payload', () async {

@@ -14,6 +14,7 @@ import 'package:memora/data/repositories/article_repository.dart';
 import 'package:memora/data/repositories/chat_repository.dart';
 import 'package:memora/data/services/processing_pipeline.dart';
 import 'package:memora/data/services/hosted_agent_service.dart';
+import 'package:memora/data/services/hosted_ai_service.dart';
 import 'package:memora/data/services/prompt_service.dart';
 import 'package:memora/data/services/rag_conversation_service.dart';
 import 'package:memora/data/services/retrieval_service.dart';
@@ -63,6 +64,15 @@ void main() {
           settingsProvider.overrideWith(
             (ref) => _TestSettingsNotifier(ref, settings),
           ),
+          if (conversation != null)
+            chatAiGatewayProvider.overrideWithValue(
+              HostedAiService(
+                getSession: () => null,
+                refreshSession: () async => null,
+                model: AppSettings.defaultHostedTextModel,
+                purpose: HostedAiPurpose.chat,
+              ),
+            ),
           if (conversation != null)
             ragConversationServiceProvider.overrideWith((ref) => conversation),
           // In-memory repository: no file I/O, safe inside fake-async.
@@ -132,7 +142,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pump(const Duration(milliseconds: 150));
 
-    expect(find.textContaining('configure your AI provider'), findsOneWidget);
+    expect(find.textContaining('Please sign in to use Memora AI'), findsOneWidget);
   });
 
   testWidgets(
@@ -159,8 +169,6 @@ void main() {
         tester,
         articles: [],
         settings: AppSettings(
-          chatAiBaseUrl: 'https://example.com/v1',
-          chatAiApiKey: 'test-key',
           chatAnswerLengthIndex: 1,
           chatKnowledgeSourceIndex: 1,
         ),
@@ -208,8 +216,6 @@ void main() {
       tester,
       articles: [],
       settings: AppSettings(
-        chatAiBaseUrl: 'https://example.com/v1',
-        chatAiApiKey: 'test-key',
         chatKnowledgeSourceIndex: 1,
       ),
       conversation: conversation,
@@ -265,8 +271,6 @@ void main() {
       tester,
       articles: [],
       settings: AppSettings(
-        chatAiBaseUrl: 'https://example.com/v1',
-        chatAiApiKey: 'test-key',
         chatKnowledgeSourceIndex: 1,
       ),
       conversation: conversation,
@@ -329,8 +333,6 @@ void main() {
         articles: [],
         languageIndex: 1,
         settings: AppSettings(
-          chatAiBaseUrl: 'https://example.com/v1',
-          chatAiApiKey: 'test-key',
           chatKnowledgeSourceIndex: 1,
         ),
         conversation: conversation,
@@ -429,8 +431,6 @@ void main() {
         tester,
         articles: [],
         settings: AppSettings(
-          chatAiBaseUrl: 'https://example.com/v1',
-          chatAiApiKey: 'test-key',
           chatKnowledgeSourceIndex: 1,
         ),
         conversation: conversation,
@@ -478,8 +478,6 @@ void main() {
         tester,
         articles: [],
         settings: AppSettings(
-          chatAiBaseUrl: 'https://example.com/v1',
-          chatAiApiKey: 'test-key',
           chatKnowledgeSourceIndex: 0,
         ),
         conversation: conversation,
@@ -549,8 +547,6 @@ void main() {
           ),
         ],
         settings: AppSettings(
-          chatAiBaseUrl: 'https://example.com/v1',
-          chatAiApiKey: 'test-key',
           chatKnowledgeSourceIndex: 0,
         ),
         conversation: conversation,
@@ -625,8 +621,6 @@ void main() {
           ),
         ],
         settings: AppSettings(
-          chatAiBaseUrl: 'https://example.com/v1',
-          chatAiApiKey: 'test-key',
           chatKnowledgeSourceIndex: 1,
         ),
         conversation: conversation,
@@ -690,10 +684,7 @@ void main() {
       await pumpChat(
         tester,
         articles: [article],
-        settings: AppSettings(
-          chatAiBaseUrl: 'https://example.com/v1',
-          chatAiApiKey: 'test-key',
-        ),
+        settings: AppSettings(),
         conversation: conversation,
       );
 
@@ -751,10 +742,7 @@ void main() {
     await pumpChat(
       tester,
       articles: [article],
-      settings: AppSettings(
-        chatAiBaseUrl: 'https://example.com/v1',
-        chatAiApiKey: 'test-key',
-      ),
+      settings: AppSettings(),
       conversation: conversation,
       failTerminalAssistantWrites: true,
     );

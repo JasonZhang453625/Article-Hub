@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memora/data/models/passage.dart';
 import 'package:memora/data/models/source_platform.dart';
 import 'package:memora/data/repositories/article_repository.dart';
-import 'package:memora/data/services/ai_service.dart';
+import 'package:memora/data/services/hosted_ai_service.dart';
 import 'package:memora/features/reader/summary_screen.dart';
 import 'package:memora/shared/providers/ai_providers.dart';
 import 'package:memora/shared/providers/article_providers.dart';
@@ -37,10 +37,11 @@ void main() {
             (ref) => _TestArticlesNotifier(ref, article),
           ),
           summaryAiGatewayProvider.overrideWithValue(
-            AiService(
-              baseUrl: 'https://example.com',
-              apiKey: 'test-key',
-              model: 'test-model',
+            HostedAiService(
+              getSession: () => null,
+              refreshSession: () async => null,
+              model: 'deepseek-v4-pro',
+              purpose: HostedAiPurpose.summary,
             ),
           ),
         ],

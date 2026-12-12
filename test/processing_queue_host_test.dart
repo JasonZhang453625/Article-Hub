@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memora/data/models/passage.dart';
 import 'package:memora/data/models/source_platform.dart';
-import 'package:memora/data/services/ai_service.dart';
+import 'package:memora/data/services/hosted_ai_service.dart';
 import 'package:memora/data/services/processing_queue.dart';
 import 'package:memora/shared/providers/ai_providers.dart';
 import 'package:memora/shared/providers/pipeline_provider.dart';
@@ -21,7 +21,7 @@ void main() {
   testWidgets('resumes pending work when the hosted gateway becomes ready', (
     tester,
   ) async {
-    final gatewayState = StateProvider<AiGateway?>((ref) => null);
+    final gatewayState = StateProvider<HostedAiService?>((ref) => null);
     final records = <String, Article>{'pending': pendingArticle()};
     var gatewayReady = false;
     var runs = 0;
@@ -59,10 +59,11 @@ void main() {
     expect(runs, 0);
 
     gatewayReady = true;
-    container.read(gatewayState.notifier).state = AiService(
-      baseUrl: 'https://example.com',
-      apiKey: 'test-key',
-      model: 'test-model',
+    container.read(gatewayState.notifier).state = HostedAiService(
+      getSession: () => null,
+      refreshSession: () async => null,
+      model: 'deepseek-v4-pro',
+      purpose: HostedAiPurpose.summary,
     );
     await tester.pump();
     await queue.whenIdle;

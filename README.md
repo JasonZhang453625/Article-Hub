@@ -19,7 +19,7 @@
 
 - **仿生记忆提取**：不存整页广告与推荐流，只提取标题、关键观点、标签与原文入口——像大脑记住"这件事很重要"一样，保留信息密度最高的那一层。
 - **信息密度 AI 强化**：原页面信息稀释，AI 记忆将长文压缩为高密度知识颗粒——一条知识卡片就是一个可直接调用的记忆单元。
-- **Agent-friendly 标准化存储**：所有内容统一为"结构化记忆 + 向量索引"的知识卡片，人可浏览，AI Agent 也可语义召回、推理与问答。
+- **结构化记忆**：卡片包含记忆、标签和来源，支持本地关键词检索。
 
 > 你不需要记住"保存在哪"，只需要知道自己"学过这个"。
 
@@ -84,7 +84,7 @@ dart run tools/release_pipeline.dart "type(scope): description"
 
 该包装脚本与技能是本机忽略文件；干净 clone 应以受跟踪的 `tools/release.dart`、`tools/verify_release.dart`、`.github/workflows/release.yml` 和发布文档为准。完整发布必须经过 CI 全量测试与签名 APK、GitHub Release、国内下载 manifest/CORS/Range/hash 校验，并在 Landing 变更时完成浏览器检查。
 
-文章、记忆、标签、文件夹、处理状态和向量索引默认保存在本机。可选账号同步会把选定实体通过 HTTPS 发送到记忆海服务端，当前同步负载并非端到端加密；BYOK 模式直接请求用户配置的兼容服务，Hosted Agent 模式经记忆海后端执行。Embedding 只使用用户配置的服务，未配置时降级为本地关键词检索。
+知识库默认保存在本机。可选账号同步经 HTTPS 传输，当前未采用端到端加密。登录后 AI 请求经记忆海后端处理。
 
 ## 核心特点
 
@@ -111,7 +111,7 @@ dart run tools/release_pipeline.dart "type(scope): description"
 
 ### AI 记忆与后台生成
 
-- 支持用户配置的 OpenAI-compatible Chat Completions 接口。
+- 登录后使用记忆海托管的摘要模型。
 - 长文章通过分块记忆再合成，避免一次请求超过上下文限制。
 - 可选择精简或详细记忆，以及跟随系统、中文或英文输出。
 - 点击“重新生成”后可以离开记忆页面，任务仍会继续并自动保存结果。
@@ -120,22 +120,17 @@ dart run tools/release_pipeline.dart "type(scope): description"
 ### 自动整理，但保留用户控制
 
 - AI 标签可以自动写入，用户仍可编辑。
-- Hosted v4 提供文件夹建议，由用户确认；BYOK 可自动归类，必要时创建文件夹。
+- AI 提供文件夹建议，由用户确认。
 - 进程页可以看到正在处理与失败的条目，从知识库切换文件夹查看时支持当前过滤可视化。
 - 支持标签、备注、收藏、文件夹、嵌套文件夹、自定义筛选和全文字段搜索。
 
 ### 思考模型兼容
 
-- 支持 MiMo（关闭思考模式 + `max_completion_tokens`）。
-- 按模型能力只发送一个 token 上限字段：MiMo、GPT-5、o1/o3/o4 使用 `max_completion_tokens`，其他 OpenAI-compatible 模型使用 `max_tokens`。
-- 文件夹分类等短回答类调用为思考过程预留 token，并自动剥离 `<think>...</think>` 标签。
+- 模型能力以服务端返回的配置为准。
 
 ### 本地检索与 RAG 对话
 
-- 标题、记忆和标签组成 embedding 输入。
-- 每篇完成知识化的文章对应一个本地索引记录。
-- 优先使用向量相似度召回；embedding 不可用时降级为关键词检索。
-- 对话模型只接收召回到的知识卡片记忆。
+- 本地关键词检索查找相关记忆，按需提供给托管对话模型。
 - 模型引用会经过候选文章白名单校验，未知或已删除的引用会被过滤。
 - 知识库不足以回答时，界面明确提示信息不足，而不是伪造来源。
 
@@ -143,12 +138,12 @@ dart run tools/release_pipeline.dart "type(scope): description"
 
 - 核心数据使用 Hive 保存在设备本地。
 - JSON 备份支持文章、标签、文件夹、筛选和设置的导出与恢复。
-- AI、embedding 与联网搜索 Key 不进入账号同步；用户主动导出的完整 JSON 备份会包含这些 Key，必须安全保管。
+- 新版备份和同步不含第三方密钥。
 - 向量索引属于可重建数据，不作为核心备份内容。
 
 ### 记忆共享
 
-当前提供 JSON 备份恢复；社区共享与通用 Agent 记忆包是产品方向，完整备份含 Key，不应直接公开。
+备份含个人知识库，旧版备份还可能包含密钥，请妥善保管。
 
 记忆不应该只锁在一人之脑。
 
@@ -198,13 +193,13 @@ RAG 流程先在本地召回，再把候选记忆交给聊天模型。回答中�
 | 模块 | 已实现能力 |
 |---|---|
 | 收集 | 单 URL、批量 URL、剪贴板检测、Android 分享 |
-| 知识化 | 元数据（含封面回退）、正文、AI 记忆、自动标签、文件夹整理（Hosted 建议确认；BYOK 可自动新建） |
+| 知识化 | 元数据、正文、AI 记忆、自动标签、待确认的文件夹建议 |
 | 可靠性 | 进程页、阶段状态、错误展示、重试、HTTP → WebView 兜底 |
 | 知识库 | 搜索、来源筛选、标签、备注、收藏、文件夹、嵌套文件夹、当前文件夹过滤 chip |
-| 检索 | 本地向量索引、余弦相似度、关键词降级 |
+| 检索 | 本地关键词检索 |
 | 对话 | 全库 RAG、引用卡片、信息不足提示、回答反馈 |
 | 阅读 | 记忆优先页面、应用内 WebView、外部浏览器入口 |
-| AI 兼容 | OpenAI-compatible、MiMo 思考模型、DeepSeek/o1/o3 等思考模型自动兼容 |
+| AI 模型 | 后端提供的对话、摘要与识图模型 |
 | 设置 | 中英文界面、主题、字体、WebView 缩放、来源排序与隐藏 |
 | 数据 | JSON 完整备份恢复、账号同步密钥隔离、索引可重建 |
 
@@ -231,8 +226,7 @@ RAG 流程先在本地召回，再把候选记忆交给聊天模型。回答中�
 | 路由 | `go_router` |
 | 网页加载 | `http` + `flutter_inappwebview` |
 | HTML 解析 | `html` |
-| AI | OpenAI-compatible Chat Completions |
-| Embedding | OpenAI-compatible Embeddings |
+| AI | 记忆海托管服务 |
 | 托管后端 | 可选账号同步、认证与 Hosted Agent；核心知识库仍以本地数据为准 |
 
 ```text
@@ -279,23 +273,12 @@ flutter test
 
 ## AI 配置
 
-在设置页面填写：
-
-- Chat Completions Base URL
-- API Key
-- 模型名称
-- 可选的 Embeddings Base URL、API Key 和模型名称；未配置 Key 时使用本地关键词检索
-
-接口需要兼容 OpenAI 的请求和响应结构。不同供应商对参数、模型能力和限流策略的实现可能不同。
+登录后在「设置 → AI 模型」中分别选择对话、摘要和识图模型。2.7.0 起不再支持 BYOK。
 
 ## 隐私边界
 
 - 记忆海不把抓取的文章正文作为公共内容服务器托管；但可选账号同步、Hosted AI/Agent、Admin 与 APK 下载由记忆海后端提供。
-- 本地文章数据不会因为使用应用而自动上传到 记忆海。
-- 生成记忆时，提取后的正文会发送到用户选择的聊天模型服务。
-- 用户配置 embedding 服务后，建立语义索引时会向该服务发送标题、记忆和标签；未配置时不发送并降级为本地关键词检索。
-- 提问时，问题和召回到的记忆会发送到用户选择的聊天模型服务。
-- API Key 保存在本机 Hive 设置中，不进入账号同步；用户主动导出的完整 JSON 备份包含 Key，应视为敏感文件。
+- 登录后，待处理的知识化任务可自动继续。即使关闭同步，文章正文、图片、问题和相关记忆仍会按任务需要经记忆海后端发送给模型服务商。
 
 ## 文档
 
@@ -323,7 +306,7 @@ Human memory doesn't store everything. The brain filters noise, extracts structu
 
 - **Bionic memory extraction**: Instead of saving full pages with ads and recommendation feeds, Memora captures only the skeleton — title, key points, tags, and source link — the highest-density layer, just as the brain remembers "this matters."
 - **AI-enhanced information density**: Raw pages are information-dilute. AI summaries compress long-form content into high-density knowledge granules — each card is a directly retrieve-and-recall memory unit.
-- **Agent-friendly standardized storage**: Everything becomes a "structured summary + vector index" knowledge card. Humans can browse; AI Agents can semantically retrieve, reason, and answer. Your knowledge base is both personal memory and Agent-callable cognitive resource.
+- **Structured memory** cards keep summaries, tags and source links searchable by keyword on the device.
 
 > You don't need to remember *where* you saved it. You just need to know you *learned it*.
 
@@ -361,7 +344,7 @@ Important source boundaries:
 
 Read [AGENTS.md](AGENTS.md) before changing the project. It documents the component-specific workflow, safe SSH entry through the ignored machine-local `.codex/access.local.md`, database migration rules, validation boundaries, and the configured release pipeline. Never place hosts, passwords, private keys, tokens, `.env` values, or credential-bearing commands in tracked documentation.
 
-Articles, summaries, organization data, processing state, and vector indexes are stored locally by default. Optional account sync sends selected entities to Memora's backend over HTTPS; its payload is not currently end-to-end encrypted. BYOK calls go directly to the configured provider, while Hosted Agent calls run through Memora's backend. Embeddings require a user-configured provider and otherwise fall back to local keyword retrieval.
+The library is local by default. Optional account sync uses HTTPS without end-to-end encryption. Signed-in AI requests go through Memora.
 
 ## Key Features
 
@@ -388,7 +371,7 @@ Articles, summaries, organization data, processing state, and vector indexes are
 
 ### AI summaries and background regeneration
 
-- Works with user-configured OpenAI-compatible Chat Completions endpoints.
+- Sign in to use hosted summarization.
 - Long articles use bounded map-reduce summarization.
 - Supports concise or detailed summaries and system, Chinese, or English output.
 - Regeneration continues after navigating away from the summary screen and saves automatically when complete.
@@ -397,22 +380,17 @@ Articles, summaries, organization data, processing state, and vector indexes are
 ### Automated organization with user control
 
 - AI-generated tags are editable.
-- Hosted v4 proposes a folder for confirmation; BYOK can assign an existing folder or create one.
+- AI suggests a folder for confirmation.
 - The Progress tab shows in-flight and failed items; the Knowledge tab shows a folder-filter chip when a folder filter is active.
 - Includes tags, notes, favorites, folders, nested folders, custom filters, and local search.
 
 ### Thinking-model compatibility
 
-- Native support for MiMo (thinking disabled + `max_completion_tokens`).
-- Sends exactly one model-appropriate token limit: `max_completion_tokens` for MiMo, GPT-5, and o1/o3/o4; `max_tokens` for other OpenAI-compatible models.
-- Short-answer calls (e.g. folder classification) reserve enough tokens for the model's thinking phase and strip `<think>...</think>` tags from the response.
+- The backend advertises available models and their capabilities.
 
 ### Local retrieval and RAG chat
 
-- Embedding input is built from the title, summary, and tags.
-- Each processed article has one local index record.
-- Vector similarity retrieval is preferred, with keyword retrieval as a fallback.
-- The chat model receives only the summaries retrieved from the local library.
+- Local keyword search finds relevant memories for the hosted chat model.
 - Model citations are validated against the candidate article whitelist.
 - The UI reports insufficient knowledge instead of fabricating sources.
 
@@ -420,12 +398,12 @@ Articles, summaries, organization data, processing state, and vector indexes are
 
 - Core data is stored locally with Hive.
 - JSON backup and restore covers articles, tags, folders, filters, and settings.
-- AI, embedding, and web-search keys are excluded from account sync. User-requested full JSON backups include them and must be stored securely.
+- New backups and sync payloads exclude third-party keys.
 - Vector indexes are treated as rebuildable derived data.
 
 ### Memory sharing
 
-JSON backup/restore is implemented. Community sharing and portable Agent packages remain product directions; full backups contain provider keys and are not public sharing packages.
+Keep backups private. Older backups may also contain provider keys.
 
 Knowledge shouldn't stay locked in one mind.
 
@@ -475,13 +453,13 @@ RAG queries retrieve locally before calling the chat model. Citation numbers are
 | Area | Implemented |
 |---|---|
 | Capture | Single URL, bulk URLs, clipboard detection, Android sharing |
-| Processing | Metadata (with cover-image fallback), content, AI summary, auto tags, folder organization (Hosted suggestions; BYOK automatic assignment) |
+| Processing | Metadata, content, AI summary, tags and folder suggestions for confirmation |
 | Reliability | Progress tab, persisted stages, errors, retries, HTTP-to-WebView fallback |
 | Library | Search, source filters, tags, notes, favorites, nested folders, active folder-filter chip |
-| Retrieval | Local vector index, cosine similarity, keyword fallback |
+| Retrieval | Local keyword search |
 | Chat | Library-wide RAG, citation cards, insufficient-context handling, feedback |
 | Reading | Summary-first view, in-app WebView, external browser access |
-| AI compatibility | OpenAI-compatible, MiMo thinking model, DeepSeek/o1/o3-style thinking models |
+| AI models | Hosted chat, summary and vision |
 | Settings | Chinese/English UI, theme, font size, WebView zoom, source management |
 | Data | Full JSON backup/restore, account-sync key isolation, rebuildable indexes |
 
@@ -508,8 +486,7 @@ Plugin behavior is not identical across platforms. Android is currently the plat
 | Routing | `go_router` |
 | Page loading | `http` + `flutter_inappwebview` |
 | HTML parsing | `html` |
-| Chat AI | OpenAI-compatible Chat Completions |
-| Embeddings | OpenAI-compatible Embeddings |
+| AI | Memora hosted services |
 | Hosted backend | Optional auth/account sync and Hosted Agent; the local library remains authoritative |
 
 ```text
@@ -556,23 +533,12 @@ flutter test
 
 ## AI Configuration
 
-Configure the following in Settings:
-
-- Chat Completions base URL
-- API key
-- Model name
-- Optional embeddings base URL, API key, and model name; local keyword retrieval is used when no embedding key is configured
-
-The endpoint must follow an OpenAI-compatible request and response structure. Parameter support, model capabilities, and rate limits vary by provider.
+Sign in and choose chat, summary and vision models in Settings → AI Models. BYOK was removed in 2.7.0.
 
 ## Privacy Boundary
 
 - Memora does not host extracted article bodies as a public content server; optional account sync, Hosted AI/Agent, Admin, and APK delivery are operated by the Memora backend.
-- Local article data is not automatically uploaded to Memora.
-- Extracted article text is sent to the selected chat model when generating summaries.
-- When an embedding provider is configured, titles, summaries, and tags are sent to it while building semantic indexes; otherwise nothing is sent and retrieval falls back to local keywords.
-- Questions and retrieved summaries are sent to the selected chat model during RAG conversations.
-- API keys are stored in local Hive settings and excluded from account sync. User-requested full JSON backups contain them and must be treated as sensitive files.
+- Pending tasks may resume after sign-in. Even with sync disabled, AI tasks send the required article text, images, questions or retrieved memories through Memora to model providers.
 
 ## Documentation
 
