@@ -196,6 +196,23 @@ void main() {
   });
 
   group('GlassButton', () {
+    test('light buttons keep the rim without shading the fill', () {
+      for (final press in [0.0, 1.0]) {
+        final clear = GlassOptics.clearButton(dark: false, press: press);
+        final tinted = GlassOptics.tintedButton(dark: false, press: press);
+        for (final optics in [clear, tinted]) {
+          expect(optics.topRefl, 0);
+          expect(optics.inner, 0);
+          expect(optics.rim, greaterThan(0));
+        }
+        expect(clear.refract, greaterThan(0));
+        expect(clear.centerFrost!.blur, greaterThan(clear.frostBlur));
+        expect(clear.centerFrost!.tintCover, greaterThan(clear.tintCover));
+        expect(tinted.centerFrost, isNull);
+        expect(tinted.tintCover, 1);
+      }
+    });
+
     testWidgets('fires onPressed on tap and settles springs cleanly', (
       tester,
     ) async {

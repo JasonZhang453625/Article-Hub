@@ -99,6 +99,7 @@ class GlassOptics {
   final double bendCurve;
   final double bendDepth;
   final double frostBlur;
+  final ({double blur, double tintCover})? centerFrost;
   final double bottomGaussianSigma;
   final double tintCover;
   final double edgeClear;
@@ -123,6 +124,7 @@ class GlassOptics {
     this.bendCurve = 1.6,
     this.bendDepth = 1.0,
     this.frostBlur = 0.0,
+    this.centerFrost,
     this.bottomGaussianSigma = 0.0,
     this.tintCover = 0.24,
     this.edgeClear = 0.20,
@@ -151,6 +153,7 @@ class GlassOptics {
           bendCurve == other.bendCurve &&
           bendDepth == other.bendDepth &&
           frostBlur == other.frostBlur &&
+          centerFrost == other.centerFrost &&
           bottomGaussianSigma == other.bottomGaussianSigma &&
           tintCover == other.tintCover &&
           edgeClear == other.edgeClear &&
@@ -176,6 +179,7 @@ class GlassOptics {
     bendCurve,
     bendDepth,
     frostBlur,
+    centerFrost,
     bottomGaussianSigma,
     tintCover,
     edgeClear,
@@ -199,20 +203,24 @@ class GlassOptics {
     return GlassOptics(
       bevel: glassLerp(54.0, 60.0, pc),
       frostBlur: 0.66,
+      centerFrost: dark ? null : (blur: 1.55, tintCover: 0.40),
       bendDepth: 1.17,
       refract: glassLerp(37.0, 35.0, pc),
       dispersion: 0.12,
       tintCover: dark ? 0.34 : 0.24,
       saturation: 1.25,
       rim: dark ? 0.58 : 0.55,
-      topRefl: 0.30,
-      inner: 0.10,
+      // Both terms darken the fill. On light backgrounds, let the rim and
+      // exterior shadow separate the button from the page.
+      topRefl: dark ? 0.30 : 0.0,
+      inner: dark ? 0.10 : 0.0,
       caustic: 0.08,
-      shadowOpacity: dark ? 0.24 : 0.12 * glassLerp(0.55, 1.0, pc),
+      shadowOpacity: dark ? 0.24 : 0.09 * glassLerp(0.55, 1.0, pc),
       shadowSoftness: 34.0 * glassLerp(0.6, 1.0, pc),
-      shadowOffset: 22.0 * glassLerp(0.5, 1.0, pc),
-      outlineColor: dark ? Colors.white : Colors.black,
-      outlineAlpha: dark ? 0.16 : 0.08,
+      shadowOffset: (dark ? 22.0 : 16.0) * glassLerp(0.5, 1.0, pc),
+      shadowFlush: !dark,
+      outlineColor: dark ? Colors.white : const Color(0xFF557694),
+      outlineAlpha: dark ? 0.16 : 0.13,
       outlineWidth: 0.75,
     );
   }
@@ -229,12 +237,13 @@ class GlassOptics {
       tintCover: 1.0,
       edgeClear: 0.20,
       rim: dark ? 0.62 : 0.56,
-      topRefl: 0.30,
-      inner: 0.10,
+      topRefl: dark ? 0.30 : 0.0,
+      inner: dark ? 0.10 : 0.0,
       caustic: 0.08,
-      shadowOpacity: dark ? 0.28 : 0.13 * glassLerp(0.55, 1.0, pc),
+      shadowOpacity: dark ? 0.28 : 0.09 * glassLerp(0.55, 1.0, pc),
       shadowSoftness: 34.0 * glassLerp(0.6, 1.0, pc),
-      shadowOffset: 22.0 * glassLerp(0.5, 1.0, pc),
+      shadowOffset: (dark ? 22.0 : 16.0) * glassLerp(0.5, 1.0, pc),
+      shadowFlush: !dark,
     );
   }
 
@@ -796,6 +805,8 @@ class _GlassSurfacePainter extends CustomPainter {
       ..setFloat(57, optics.bendCurve)
       ..setFloat(58, optics.frostBlur)
       ..setFloat(59, optics.bendDepth)
+      ..setFloat(60, optics.centerFrost?.blur ?? optics.frostBlur)
+      ..setFloat(61, optics.centerFrost?.tintCover ?? optics.tintCover)
       ..setImageSampler(0, samplerImage, filterQuality: FilterQuality.low);
 
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);

@@ -26,6 +26,7 @@ uniform vec4 uLightDir;    // 44..47: xy = light dir, z = lean, w = outlineWidth
 uniform vec4 uSceneMap;    // 48..51: xy = origin in scene dp, zw = scene size dp
 uniform vec4 uSceneAxis;   // 52..55: xy = xAxis, zw = yAxis
 uniform vec4 uExtra;       // 56..59: x = magnify, y = bendCurve, z = frostBlur (dp), w = bendDepth
+uniform vec2 uCenterFrost; // 60..61: blur (dp) and tint cover behind the icon
 
 uniform sampler2D uBackdrop;
 out vec4 fragColor;
@@ -122,6 +123,8 @@ void main() {
   float depth = clamp(1.0 - h, 0.0, 1.0);
   float edgeBand = 0.35 * max(uExtra.w, 0.1);
   float edge = 1.0 - smoothstep(0.0, bevel * edgeBand, -dist);
+  // Keep the refracting rim clear and soften the background behind the icon.
+  vec2 frost = mix(uCenterFrost, vec2(uExtra.z, uColor.a), edge);
   vec2 dir = normalize(vec2(
     shape(local + vec2(e, 0.0), halfD, radD, dropD) - dist,
     shape(local + vec2(0.0, e), halfD, radD, dropD) - dist
@@ -142,8 +145,8 @@ void main() {
     vec2 sampleDp = uCenter + (magnified + bendD) * unit;
     vec2 splitDp = bendD * uOptics.z * 0.35 * unit;
 
-    if (uExtra.z > 0.25) {
-      glass = frostedScene(sampleDp, uExtra.z);
+    if (frost.x > 0.25) {
+      glass = frostedScene(sampleDp, frost.x);
     } else if (length(splitDp) > 0.15) {
       glass = vec3(
         sampleScene(sampleDp + splitDp).r,
@@ -159,8 +162,8 @@ void main() {
     }
   } else {
     // Mode 2: Translucent clear optical glass over an arbitrary live backdrop.
-    glass = mix(uSurface.rgb, uColor.rgb, clamp(uColor.a, 0.0, 1.0));
-    outAlpha = clamp(uColor.a * 0.86 + edge * 0.20, 0.18, 0.96);
+    glass = mix(uSurface.rgb, uColor.rgb, clamp(frost.y, 0.0, 1.0));
+    outAlpha = clamp(frost.y * 0.86 + edge * 0.20, 0.18, 0.96);
   }
 
   // Top reflection.
@@ -168,7 +171,7 @@ void main() {
   glass *= dim3(1.0 - vec3(1.0, 1.0, 0.72) * top);
 
   if (mode >= 0.5 && mode < 1.5) {
-    glass = mix(glass, uColor.rgb, clamp(uColor.a, 0.0, 1.0));
+    glass = mix(glass, uColor.rgb, clamp(frost.y, 0.0, 1.0));
   }
 
   // Three-layer inner shading.
