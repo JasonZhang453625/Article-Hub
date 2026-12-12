@@ -36,6 +36,7 @@ final filteredArticlesProvider = Provider<AsyncValue<List<Article>>>((ref) {
         return article.title.toLowerCase().contains(lower) ||
             article.url.toLowerCase().contains(lower) ||
             article.notes.toLowerCase().contains(lower) ||
+            article.retrievalText.toLowerCase().contains(lower) ||
             article.tags.any((tag) => tag.toLowerCase().contains(lower));
       }).toList();
     }
@@ -88,7 +89,11 @@ final knowledgeBaseArticlesProvider = Provider<AsyncValue<List<Article>>>((
   final filtered = ref.watch(filteredArticlesProvider);
   return filtered.whenData(
     (articles) => articles
-        .where((a) => a.processingStatus == ProcessingStatus.completed)
+        .where(
+          (a) =>
+              a.processingStatus == ProcessingStatus.completed ||
+              a.hasPublishedMemory,
+        )
         .toList(),
   );
 });

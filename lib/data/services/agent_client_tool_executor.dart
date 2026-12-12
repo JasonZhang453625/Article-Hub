@@ -44,11 +44,7 @@ class AgentClientToolExecutor {
     AgentToolGenerationGuard? guard,
   }) {
     final eligible = articles
-        .where(
-          (article) =>
-              article.processingStatus == ProcessingStatus.completed &&
-              article.hasMemory,
-        )
+        .where((article) => article.hasPublishedMemory)
         .toList(growable: false);
     return switch (call.tool) {
       'local_search' => _localSearch(

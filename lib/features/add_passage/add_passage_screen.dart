@@ -249,17 +249,21 @@ class _AddArticleScreenState extends ConsumerState<AddArticleScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const _BulkImportSheet(),
+      builder: (_) => _BulkImportSheet(mode: _saveMode),
     );
     if (urls == null || urls.isEmpty) return;
 
     try {
-      final count = await ref.read(articlesProvider.notifier).addMany(urls);
+      final count = await ref
+          .read(articlesProvider.notifier)
+          .addMany(urls, fullText: _saveMode == ShareSaveMode.fullText);
       if (!mounted) return;
       final s = ref.read(stringsProvider);
       showAppSnackBar(
         context,
-        message: '${s.addedNArticles} $count${count == 1 ? '' : ''}',
+        message: count == urls.length
+            ? '${s.addedNArticles} $count'
+            : '${s.addedNArticles} $count · ${s.alreadySaved} ${urls.length - count}',
       );
       Navigator.of(context).pop();
     } catch (e) {
@@ -309,7 +313,9 @@ class _AddArticleScreenState extends ConsumerState<AddArticleScreen> {
           }
           return;
         }
-        await notifier.add(prepared.article.copyWith(isFullText: fullText));
+        await notifier.add(
+          prepared.article.copyWith(isFullText: fullText, tags: _tags),
+        );
         if (mounted) {
           Navigator.of(context).pop();
         }
@@ -323,7 +329,7 @@ class _AddArticleScreenState extends ConsumerState<AddArticleScreen> {
       final title = isMd && mdTitle.isNotEmpty
           ? mdTitle
           : file.name.replaceAll(RegExp(r'\.[^.]+$'), '');
-      final content = isMd ? markdownToPlainText(raw) : raw;
+      final content = isMd && !fullText ? markdownToPlainText(raw) : raw;
 
       if (content.trim().isEmpty) {
         if (mounted) {
@@ -347,6 +353,7 @@ class _AddArticleScreenState extends ConsumerState<AddArticleScreen> {
         notes: _notesController.text.trim(),
         folderId: _selectedFolderId,
         isFullText: fullText,
+        tags: _tags,
         localFilePath: localPath,
         localMimeType: isMd ? 'text/markdown' : 'text/plain',
         processingStatus: ProcessingStatus.pending,
@@ -844,7 +851,8 @@ class _FolderDropdown extends ConsumerWidget {
 /// Bottom sheet for pasting multiple URLs at once. Pops with the parsed,
 /// validated, de-duplicated URL list (or null if cancelled).
 class _BulkImportSheet extends ConsumerStatefulWidget {
-  const _BulkImportSheet();
+  const _BulkImportSheet({required this.mode});
+  final ShareSaveMode mode;
 
   @override
   ConsumerState<_BulkImportSheet> createState() => _BulkImportSheetState();
@@ -895,7 +903,7 @@ class _BulkImportSheetState extends ConsumerState<_BulkImportSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              s.bulkImportTitle,
+              '${s.bulkImportTitle} · ${widget.mode == ShareSaveMode.fullText ? s.saveModeFullText : s.saveModeAiMemory}',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 4),

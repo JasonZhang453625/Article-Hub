@@ -128,9 +128,7 @@ class SummaryRegenerationController extends StateNotifier<Set<String>> {
       final previousGeneration = article.hostedTaskGeneration;
       await _schedule!(
         article.copyWith(
-          summary: Article.clearValue,
-          memory: Article.clearValue,
-          summaryFeedback: Article.clearValue,
+          regenerateMemory: article.hasPublishedMemory,
           isFullText: false,
           processingStatus: ProcessingStatus.pending,
           processingStage: Article.clearValue,

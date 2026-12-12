@@ -113,6 +113,8 @@ void main() {
 
       final result = await controller.regenerate(
         article.copyWith(
+          memory: generatedMemory,
+          summaryFeedback: 1,
           hostedTaskGeneration: 'old-generation',
           suggestedFolderId: 'stale-folder',
         ),
@@ -120,7 +122,9 @@ void main() {
       );
 
       expect(result.scheduled, isTrue);
-      expect(scheduled.single.memory, isNull);
+      expect(scheduled.single.memory, same(generatedMemory));
+      expect(scheduled.single.regenerateMemory, isTrue);
+      expect(scheduled.single.summaryFeedback, 1);
       expect(scheduled.single.summary, isNull);
       expect(scheduled.single.processingStatus, ProcessingStatus.pending);
       expect(scheduled.single.hostedTaskGeneration, isNull);

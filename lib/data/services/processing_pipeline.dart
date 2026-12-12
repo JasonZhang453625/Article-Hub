@@ -103,7 +103,7 @@ class ProcessingPipeline {
     var current = article;
 
     final isResume = current.processingStatus == ProcessingStatus.processing;
-    final hasSummary = current.hasMemory;
+    final hasSummary = current.hasMemory && !current.regenerateMemory;
 
     // Mark as processing (skip if already processing = resuming).
     if (!isResume) {
@@ -111,20 +111,20 @@ class ProcessingPipeline {
         processingStatus: ProcessingStatus.processing,
         processingStage: ProcessingStage.metadata,
       );
-      await _articles.update(current);
+      await _articles.saveProgress(current);
     }
 
     // Stage 1: Metadata (always redo — needs _fetchedPageCache for content)
     current = await _stageMetadata(current);
     if (current.processingStatus == ProcessingStatus.failed) {
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
 
     // Stage 2: Content extraction (always redo — _contentCache lost on restart)
     current = await _stageContent(current);
     if (current.processingStatus == ProcessingStatus.failed) {
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
 
@@ -132,10 +132,11 @@ class ProcessingPipeline {
     if (!hasSummary) {
       current = await _stageSummary(current);
       if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.update(current);
+        await _articles.saveProgress(current);
         return current;
       }
     } else {
+      _contentCache.remove(current.id);
       await _notifyStage(current, ProcessingStage.summary);
     }
 
@@ -147,7 +148,7 @@ class ProcessingPipeline {
     } else {
       current = await _stageTags(current);
       if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.update(current);
+        await _articles.saveProgress(current);
         return current;
       }
     }
@@ -155,26 +156,12 @@ class ProcessingPipeline {
     // Stage 5: Folder suggestion (auto-classifies to folderId, non-fatal)
     current = await _stageFolderSuggestion(current);
     if (current.processingStatus == ProcessingStatus.failed) {
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
 
     // Mark completed.
-    final completedGeneration = current.hostedTaskGeneration;
-    current = current.copyWith(
-      processingStatus: ProcessingStatus.completed,
-      processingStage: Article.clearValue,
-      lastProcessedAt: DateTime.now(),
-      hostedTaskGeneration: Article.clearValue,
-    );
-    await _articles.update(current);
-    await _finalizeHostedGeneration(current.id, completedGeneration);
-
-    // Incrementally update the vector index.
-    await _updateIndex(current);
-    _fetchedPageCache.remove(current.id);
-
-    return current;
+    return _complete(article, current);
   }
 
   /// Full-text save path: metadata → extract body → store body as summary
@@ -190,17 +177,17 @@ class ProcessingPipeline {
       processingStatus: ProcessingStatus.processing,
       processingStage: ProcessingStage.metadata,
     );
-    await _articles.update(current);
+    await _articles.saveProgress(current);
 
     current = await _stageMetadata(current);
     if (current.processingStatus == ProcessingStatus.failed) {
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
 
     current = await _stageContent(current);
     if (current.processingStatus == ProcessingStatus.failed) {
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
 
@@ -209,7 +196,7 @@ class ProcessingPipeline {
     final body = _contentCache.remove(current.id) ?? '';
     if (body.trim().isEmpty) {
       current = _fail(current, 'summary', 'Could not extract page content');
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
     current = current.copyWith(
@@ -224,7 +211,7 @@ class ProcessingPipeline {
       ),
       isFullText: true,
     );
-    await _articles.update(current);
+    await _articles.saveProgress(current);
 
     // Hosted summary.final returns memory only. BYOK summaries still include
     // tags directly in their structured response.
@@ -232,30 +219,17 @@ class ProcessingPipeline {
         _aiGateway is HostedAiService) {
       current = await _stageTags(current);
       if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.update(current);
+        await _articles.saveProgress(current);
         return current;
       }
     }
     current = await _stageFolderSuggestion(current);
     if (current.processingStatus == ProcessingStatus.failed) {
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
 
-    final completedGeneration = current.hostedTaskGeneration;
-    current = current.copyWith(
-      processingStatus: ProcessingStatus.completed,
-      processingStage: Article.clearValue,
-      lastProcessedAt: DateTime.now(),
-      hostedTaskGeneration: Article.clearValue,
-    );
-    await _articles.update(current);
-    await _finalizeHostedGeneration(current.id, completedGeneration);
-
-    await _updateIndex(current);
-    _fetchedPageCache.remove(current.id);
-
-    return current;
+    return _complete(article, current);
   }
 
   /// Continues a durable queued job after an app restart.
@@ -315,34 +289,26 @@ class ProcessingPipeline {
   }
 
   Future<Article?> _resumeLocalAttachment(Article article) async {
-    if (article.isLocalAttachment && article.localFilePath != null) {
-      if (!article.isLocalPdf) {
+    try {
+      final importer = LocalFileImporter(attachments: _attachments);
+      final text = await importer.reExtract(article);
+      if (text.trim().isEmpty) {
         final failed = _fail(
           article,
           'content',
-          'Local image recognition is not configured',
+          article.isLocalPdf
+              ? 'No extractable text in PDF (may be a scanned document)'
+              : 'No extractable text in local file',
         );
-        await _articles.update(failed);
+        await _articles.saveProgress(failed);
         return failed;
       }
-      try {
-        final importer = LocalFileImporter();
-        final text = await importer.reExtract(article);
-        if (text.trim().isEmpty) {
-          return _fail(
-            article,
-            'content',
-            'No extractable text in PDF (may be a scanned document)',
-          );
-        }
-        return processFile(article, text, fullText: article.isFullText);
-      } catch (e) {
-        final failed = _fail(article, 'content', e);
-        await _articles.update(failed);
-        return failed;
-      }
+      return processFile(article, text, fullText: article.isFullText);
+    } catch (e) {
+      final failed = _fail(article, 'content', e);
+      await _articles.saveProgress(failed);
+      return failed;
     }
-    return article.isFullText ? processFullText(article) : process(article);
   }
 
   /// Understands a durable ordered image set, persists the canonical result,
@@ -356,7 +322,7 @@ class ProcessingPipeline {
       processingStage: ProcessingStage.imageUnderstanding,
       processingError: Article.clearValue,
     );
-    await _articles.update(current);
+    await _articles.saveProgress(current);
 
     final images =
         current.attachments.where((attachment) => attachment.isImage).toList()
@@ -367,7 +333,7 @@ class ProcessingPipeline {
         'image_understanding',
         'This legacy image has no upload fingerprint. Add it again to process it.',
       );
-      await _articles.update(failed);
+      await _articles.saveProgress(failed);
       return failed;
     }
 
@@ -391,7 +357,7 @@ class ProcessingPipeline {
           'image_understanding',
           'Image understanding service is not configured',
         );
-        await _articles.update(failed);
+        await _articles.saveProgress(failed);
         return failed;
       }
       try {
@@ -423,10 +389,10 @@ class ProcessingPipeline {
           imageUnderstanding: understanding,
         );
         // This write is the retry boundary. Later stages must reuse it.
-        await _articles.update(current);
+        await _articles.saveProgress(current);
       } catch (error) {
         final failed = _fail(current, 'image_understanding', error);
-        await _articles.update(failed);
+        await _articles.saveProgress(failed);
         return failed;
       }
     }
@@ -438,7 +404,7 @@ class ProcessingPipeline {
         'image_understanding',
         'Image understanding returned no content',
       );
-      await _articles.update(failed);
+      await _articles.saveProgress(failed);
       return failed;
     }
 
@@ -495,13 +461,13 @@ class ProcessingPipeline {
         ),
         isFullText: true,
       );
-      await _articles.update(current);
+      await _articles.saveProgress(current);
     } else {
       current = current.copyWith(
         processingStatus: ProcessingStatus.processing,
         processingStage: ProcessingStage.summary,
       );
-      await _articles.update(current);
+      await _articles.saveProgress(current);
 
       // Inject the file content directly — bypass metadata and content stages.
       _contentCache[current.id] = content;
@@ -509,7 +475,7 @@ class ProcessingPipeline {
       // Stage 3: AI summary
       current = await _stageSummary(current);
       if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.update(current);
+        await _articles.saveProgress(current);
         return current;
       }
     }
@@ -520,7 +486,7 @@ class ProcessingPipeline {
         _aiGateway is HostedAiService) {
       current = await _stageTags(current);
       if (current.processingStatus == ProcessingStatus.failed) {
-        await _articles.update(current);
+        await _articles.saveProgress(current);
         return current;
       }
     }
@@ -528,23 +494,28 @@ class ProcessingPipeline {
     // Stage 5: Folder suggestion
     current = await _stageFolderSuggestion(current);
     if (current.processingStatus == ProcessingStatus.failed) {
-      await _articles.update(current);
+      await _articles.saveProgress(current);
       return current;
     }
 
-    final completedGeneration = current.hostedTaskGeneration;
-    current = current.copyWith(
+    return _complete(article, current);
+  }
+
+  Future<Article> _complete(Article started, Article current) async {
+    final completed = current.copyWith(
       processingStatus: ProcessingStatus.completed,
       processingStage: Article.clearValue,
+      processingError: Article.clearValue,
       lastProcessedAt: DateTime.now(),
       hostedTaskGeneration: Article.clearValue,
     );
-    await _articles.update(current);
-    await _finalizeHostedGeneration(current.id, completedGeneration);
-
-    await _updateIndex(current);
-
-    return current;
+    _fetchedPageCache.remove(current.id);
+    final saved = await _articles.saveProgress(completed, started: started);
+    await _finalizeHostedGeneration(current.id, current.hostedTaskGeneration);
+    // Chat drafts are processed before being added to the repository.
+    if (saved == null) return completed;
+    await _updateIndex(saved);
+    return saved;
   }
 
   // ── Stage implementations ──────────────────────────────────────────────
@@ -637,7 +608,8 @@ class ProcessingPipeline {
         );
       }
 
-      if (result.memory == null || result.memory!.toRetrievalText().isEmpty) {
+      if (result.memory == null ||
+          result.memory!.toRetrievalText().trim().isEmpty) {
         return _fail(
           article,
           'summary',
@@ -672,7 +644,9 @@ class ProcessingPipeline {
         // Hosted summary.final contains memory only; preserve the current set
         // for the dedicated tags stage to merge. BYOK keeps its legacy
         // structured summary-and-tags response.
-        tags: isHosted ? article.tags : result.tags,
+        tags: isHosted
+            ? article.tags
+            : {...article.tags, ...result.tags}.toList(),
         summary: Article.clearValue,
         memory: generatedMemory,
         isFullText: false,
@@ -683,7 +657,10 @@ class ProcessingPipeline {
   }
 
   Future<Article> _stageTags(Article article) async {
-    await _notifyStage(article, ProcessingStage.tags);
+    final live = await _notifyStage(article, ProcessingStage.tags);
+    if (live == null && !article.url.startsWith('memora://chat/')) {
+      return article;
+    }
     final settings = _settings;
     final ai = _aiGateway;
     if (settings == null || ai == null || !ai.isConfigured) {
@@ -767,7 +744,10 @@ class ProcessingPipeline {
   /// tasks write [Article.suggestedFolderId] for user confirmation; the BYOK
   /// legacy path retains its existing direct-classification behavior.
   Future<Article> _stageFolderSuggestion(Article article) async {
-    await _notifyStage(article, ProcessingStage.folderSuggestion);
+    final live = await _notifyStage(article, ProcessingStage.folderSuggestion);
+    if (live == null && !article.url.startsWith('memora://chat/')) {
+      return article;
+    }
     final settings = _settings;
     final ai = _aiGateway;
     if (settings == null || ai == null || !ai.isConfigured) {
@@ -817,6 +797,7 @@ class ProcessingPipeline {
         return article.copyWith(suggestedFolderId: selected.first.id);
       }
 
+      if (article.folderId != null || live?.folderId != null) return article;
       final folderNames = _folders.map((f) => f.name).toList();
       developer.log(
         'folder suggestion: ${folderNames.length} folders available',
@@ -969,7 +950,7 @@ class ProcessingPipeline {
       article.hostedTaskGeneration = generation;
       // This write is the logical task boundary. It must commit before a POST
       // so process-death recovery derives the same operation key.
-      await _articles.update(article);
+      await _articles.saveProgress(article);
     }
     final key = await buildHostedTaskOperationKey(
       articleId: article.id,
@@ -1025,7 +1006,8 @@ class ProcessingPipeline {
         );
         return;
       }
-      await index.put(
+      await _articles.putCurrentIndex(
+        index,
         IndexRecord(
           articleId: article.id,
           model: result.model,
@@ -1046,8 +1028,8 @@ class ProcessingPipeline {
     }
   }
 
-  Future<void> _notifyStage(Article article, ProcessingStage stage) {
-    return _articles.update(article.copyWith(processingStage: stage));
+  Future<Article?> _notifyStage(Article article, ProcessingStage stage) {
+    return _articles.saveProgress(article.copyWith(processingStage: stage));
   }
 
   Article _fail(Article article, String stage, Object error) {

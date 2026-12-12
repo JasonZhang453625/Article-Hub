@@ -147,8 +147,7 @@ Future<int> rebuildIndex({
   // Collect articles that need a fresh embedding so we can batch them.
   final toEmbed = <_IndexCandidate>[];
   for (final article in articles) {
-    if (article.processingStatus != ProcessingStatus.completed) continue;
-    if (!article.hasMemory) continue;
+    if (!article.hasPublishedMemory) continue;
 
     final currentFp = contentFingerprint(
         article.title, article.retrievalText, article.tags);
@@ -192,9 +191,7 @@ Future<int> rebuildIndex({
 
   // Clean up orphans — articles that were deleted or are no longer completed.
   final validIds = articles
-      .where((a) =>
-          a.processingStatus == ProcessingStatus.completed &&
-          a.hasMemory)
+      .where((a) => a.hasPublishedMemory)
       .map((a) => a.id)
       .toSet();
   final removedOrphans = await index.removeOrphans(validIds);

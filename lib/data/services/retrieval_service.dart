@@ -104,7 +104,20 @@ class RetrievalService {
       );
       records = const [];
     }
+    final byId = {for (final a in articles) a.id: a};
     final recordMaps = records
+        .where((record) {
+          final article = byId[record.articleId];
+          return queryVector.isNotEmpty &&
+              article != null &&
+              record.model == _embedding.model &&
+              record.fingerprint ==
+                  contentFingerprint(
+                    article.title,
+                    article.retrievalText,
+                    article.tags,
+                  );
+        })
         .map(
           (r) => {
             'articleId': r.articleId,
@@ -143,9 +156,8 @@ class RetrievalService {
 
     stopwatch.stop();
 
-    final articleMap = {for (final a in articles) a.id: a};
     final resultArticles = output.resultIds
-        .map((id) => articleMap[id])
+        .map((id) => byId[id])
         .where((a) => a != null)
         .cast<Article>()
         .toList();

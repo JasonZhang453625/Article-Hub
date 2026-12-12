@@ -1,6 +1,7 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:memora/data/models/passage.dart';
 import 'package:memora/data/models/source_platform.dart';
+import 'package:memora/data/services/retrieval_isolate.dart';
 
 /// Phase 2.3 fixed query set evaluation.
 ///
@@ -13,35 +14,23 @@ import 'package:memora/data/models/source_platform.dart';
 /// Vector retrieval needs a live embedding API, so here we evaluate the
 /// keyword fallback scorer — the deterministic layer that must always work.
 /// This gives a regression guard on retrieval quality without network access.
-///
-/// The scorer mirrors RetrievalService._keywordRetrieve.
 List<String> keywordRetrieve(
   String query,
   List<Article> articles, {
   int topK = 5,
-}) {
-  final lower = query.toLowerCase();
-  final words = lower.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-  if (words.isEmpty) return [];
-
-  final scored = <({String id, int score})>[];
-  for (final article in articles) {
-    int score = 0;
-    final titleLower = article.title.toLowerCase();
-    final summaryLower = (article.summary ?? '').toLowerCase();
-    final tagsLower = article.tags.map((t) => t.toLowerCase()).toList();
-
-    for (final word in words) {
-      if (titleLower.contains(word)) score += 3;
-      if (summaryLower.contains(word)) score += 2;
-      if (tagsLower.any((t) => t.contains(word))) score += 2;
-    }
-    if (score > 0) scored.add((id: article.id, score: score));
-  }
-
-  scored.sort((a, b) => b.score.compareTo(a.score));
-  return scored.take(topK).map((s) => s.id).toList();
-}
+}) => runKeywordRetrievalInProcess(
+  query: query,
+  articles: [
+    for (final article in articles)
+      {
+        'id': article.id,
+        'title': article.title,
+        'summary': article.retrievalText,
+        'tags': article.tags,
+      },
+  ],
+  topK: topK,
+).resultIds;
 
 void main() {
   // ── Fixed corpus ────────────────────────────────────────────────────────
@@ -60,7 +49,8 @@ void main() {
       url: 'https://example.com/flutter',
       title: 'Flutter State Management Guide',
       source: SourcePlatform.web,
-      summary: 'A comparison of Riverpod, Bloc, and Provider for managing '
+      summary:
+          'A comparison of Riverpod, Bloc, and Provider for managing '
           'application state in Flutter apps.',
       tags: ['flutter', 'riverpod', 'mobile'],
       processingStatus: ProcessingStatus.completed,
@@ -70,7 +60,8 @@ void main() {
       url: 'https://example.com/llm',
       title: 'How Large Language Models Work',
       source: SourcePlatform.web,
-      summary: 'Transformers, attention mechanisms, and tokenization explained '
+      summary:
+          'Transformers, attention mechanisms, and tokenization explained '
           'for understanding LLMs like GPT.',
       tags: ['ai', 'llm', 'machine-learning'],
       processingStatus: ProcessingStatus.completed,
@@ -80,7 +71,8 @@ void main() {
       url: 'https://example.com/coffee',
       title: 'Pour-Over Coffee Brewing Techniques',
       source: SourcePlatform.web,
-      summary: 'Water temperature, grind size, and timing for the perfect '
+      summary:
+          'Water temperature, grind size, and timing for the perfect '
           'pour-over coffee at home.',
       tags: ['coffee', 'brewing', 'lifestyle'],
       processingStatus: ProcessingStatus.completed,
@@ -90,12 +82,18 @@ void main() {
       url: 'https://example.com/rust',
       title: 'Memory Safety in Rust',
       source: SourcePlatform.web,
-      summary: 'Ownership, borrowing, and lifetimes provide memory safety '
+      summary:
+          'Ownership, borrowing, and lifetimes provide memory safety '
           'without a garbage collector in the Rust programming language.',
       tags: ['rust', 'systems', 'programming'],
       processingStatus: ProcessingStatus.completed,
     ),
   ];
+
+  test('Chinese questions use shared phrases, not isolated characters', () {
+    expect(keywordRetrieve('电池技术如何影响续航里程？', corpus), ['ev']);
+    expect(keywordRetrieve('汽车保险怎么理赔？', corpus), isEmpty);
+  });
 
   group('Category 1: topic queries return the right article on top', () {
     test('"flutter" → Flutter article ranks first', () {

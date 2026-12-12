@@ -100,9 +100,15 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     }
   }
 
+  bool _canRegenerate(Article article) =>
+      !article.isFullText &&
+      article.processingStatus != ProcessingStatus.processing &&
+      article.processingStatus != ProcessingStatus.pending &&
+      article.hasPublishedMemory;
+
   Future<void> _regenerateAiMemories() async {
     final articles = ref.read(articlesProvider).valueOrNull ?? [];
-    final toProcess = articles.where((a) => !a.isFullText).toList();
+    final toProcess = articles.where(_canRegenerate).toList();
     if (toProcess.isEmpty) return;
     final s = ref.read(stringsProvider);
     final confirmed = await showDialog<bool>(
@@ -126,12 +132,15 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     );
     if (confirmed != true) return;
 
+    if (!mounted || ref.read(summaryAiGatewayProvider)?.isConfigured != true) {
+      return;
+    }
     setState(() => _regenResult = null);
     final queued = toProcess.map((article) {
       return article.copyWith(
-        summary: Article.clearValue,
-        memory: Article.clearValue,
-        summaryFeedback: Article.clearValue,
+        regenerateMemory: true,
+        hostedTaskGeneration: Article.clearValue,
+        suggestedFolderId: Article.clearValue,
         processingStatus: ProcessingStatus.pending,
         processingStage: Article.clearValue,
         processingError: Article.clearValue,
@@ -152,7 +161,9 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     final mutedColor = isDark ? Colors.white54 : const Color(0xFF6C8594);
     final articles = ref.watch(articlesProvider).valueOrNull ?? [];
     final pendingBatchCount = articles.where((a) => !a.hasMemory).length;
-    final aiMemoryCount = articles.where((a) => !a.isFullText).length;
+    final canRegenerate =
+        ref.watch(summaryAiGatewayProvider)?.isConfigured == true;
+    final aiMemoryCount = articles.where(_canRegenerate).length;
     final queuedCount = articles
         .where(
           (a) =>
@@ -420,7 +431,10 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                                 material: GlassMaterial.tinted,
                                 tintColor: theme.colorScheme.primary,
                                 foregroundColor: Colors.white,
-                                onPressed: aiMemoryCount == 0 || queueBusy
+                                onPressed:
+                                    !canRegenerate ||
+                                        aiMemoryCount == 0 ||
+                                        queueBusy
                                     ? null
                                     : _regenerateAiMemories,
                                 child: Row(
@@ -434,6 +448,8 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                                     Text(
                                       aiMemoryCount == 0
                                           ? s.noAiMemoriesToRegen
+                                          : !canRegenerate
+                                          ? s.configureAiFirstBtn
                                           : '${s.regenerateAiMemoriesAction} ($aiMemoryCount)',
                                     ),
                                   ],

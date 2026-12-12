@@ -73,6 +73,9 @@ class Article extends HiveObject {
   /// (full-text save), false when it is an AI-generated summary.
   bool isFullText;
 
+  /// Keep the last good memory visible until its replacement commits.
+  bool regenerateMemory;
+
   List<ArticleAttachment> get imageAttachments {
     final images =
         attachments.where((attachment) => attachment.isImage).toList()
@@ -103,6 +106,11 @@ class Article extends HiveObject {
   bool get isLocalAttachment => localFilePath != null || attachments.isNotEmpty;
 
   bool get hasMemory => retrievalText.trim().isNotEmpty;
+
+  /// A queued replacement keeps the last published version available.
+  bool get hasPublishedMemory =>
+      (processingStatus == ProcessingStatus.completed || regenerateMemory) &&
+      hasMemory;
 
   String get displayMemoryMarkdown =>
       memory?.toMarkdown() ?? summary?.trim() ?? '';
@@ -142,6 +150,7 @@ class Article extends HiveObject {
     this.suggestedFolderId,
     this.hostedTaskGeneration,
     this.isFullText = false,
+    this.regenerateMemory = false,
     this.localFilePath,
     this.localMimeType,
   }) : createdAt = createdAt ?? DateTime.now(),
@@ -184,6 +193,7 @@ class Article extends HiveObject {
     Object? suggestedFolderId = _unset,
     Object? hostedTaskGeneration = _unset,
     bool? isFullText,
+    bool? regenerateMemory,
     Object? localFilePath = _unset,
     Object? localMimeType = _unset,
   }) {
@@ -250,6 +260,7 @@ class Article extends HiveObject {
                 ? null
                 : hostedTaskGeneration as String?),
       isFullText: isFullText ?? this.isFullText,
+      regenerateMemory: regenerateMemory ?? this.regenerateMemory,
       localFilePath: identical(localFilePath, _unset)
           ? this.localFilePath
           : (identical(localFilePath, clearValue)
@@ -279,6 +290,7 @@ class Article extends HiveObject {
             : null);
     return {
       'schemaVersion': 2,
+      if (isFullText && exportedMemory == null) 'isFullText': true,
       'id': id,
       'title': title,
       'tags': tags,
@@ -303,6 +315,7 @@ class Article extends HiveObject {
       },
       'processing': {
         'status': processingStatus.name,
+        if (regenerateMemory) 'regenerateMemory': true,
         'stage': processingStage?.name,
         'error': processingError,
         'retryCount': retryCount,
@@ -409,6 +422,7 @@ class Article extends HiveObject {
       // backup/sync JSON. The matching side-box never crosses devices.
       hostedTaskGeneration: null,
       isFullText: memory?.kind == MemoryKind.fullText || legacyIsFullText,
+      regenerateMemory: processing?['regenerateMemory'] == true,
       localFilePath: sourceJson?['localPath'] is String
           ? sourceJson!['localPath'] as String
           : (json['localFilePath'] is String
@@ -483,13 +497,14 @@ class ArticleAdapter extends TypeAdapter<Article> {
       // Field 25 is nullable for every record written before durable hosted
       // Pi task generations were introduced.
       hostedTaskGeneration: fields[25] as String?,
+      regenerateMemory: fields[26] as bool? ?? false,
     );
   }
 
   @override
   void write(BinaryWriter writer, Article obj) {
     writer
-      ..writeByte(26)
+      ..writeByte(27)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -545,7 +560,9 @@ class ArticleAdapter extends TypeAdapter<Article> {
       ..writeByte(24)
       ..write(obj.imageUnderstanding?.toJson())
       ..writeByte(25)
-      ..write(obj.hostedTaskGeneration);
+      ..write(obj.hostedTaskGeneration)
+      ..writeByte(26)
+      ..write(obj.regenerateMemory);
   }
 }
 

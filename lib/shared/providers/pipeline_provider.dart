@@ -58,7 +58,7 @@ final chatAttachmentPipelineProvider = Provider<ChatAttachmentPipeline>((ref) {
 });
 
 final processingPipelineProvider = Provider<ProcessingPipeline>((ref) {
-  final articles = ref.read(articlesProvider.notifier);
+  final articles = ref.watch(articlesProvider.notifier);
   final embedding = ref.watch(embeddingServiceProvider);
   final index = ref.watch(indexServiceProvider);
   final aiGateway = ref.watch(summaryAiGatewayProvider);
@@ -92,10 +92,10 @@ final processingPipelineProvider = Provider<ProcessingPipeline>((ref) {
 /// settings load. The queue serializes work and uses the persisted state to
 /// resume automatically after an app restart.
 final processingQueueProvider = Provider<ProcessingQueue>((ref) {
-  final articles = ref.read(articlesProvider.notifier);
   final queue = ProcessingQueue(
     getArticles: () => ref.read(articlesProvider).valueOrNull ?? const [],
-    save: articles.update,
+    save: (article) =>
+        ref.read(articlesProvider.notifier).saveQueueState(article),
     process: (article) => ref.read(processingPipelineProvider).resume(article),
     prepareRetry: (article) =>
         ref.read(processingPipelineProvider).prepareRetry(article),

@@ -180,6 +180,22 @@ List<List<Object>> _keywordRetrieve(
   final words = lower.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   if (words.isEmpty) return [];
 
+  // A Chinese question usually has no spaces. Use overlapping pairs for
+  // candidate generation, before reranking, without matching lone characters.
+  // Bound substring scans when the user pastes an entire document.
+  const maxPairs = 64;
+  final pairs = <String>{};
+  for (final run in RegExp(r'[\u3400-\u9fff]+').allMatches(lower)) {
+    final text = run[0]!;
+    for (var i = 1; i < text.length; i++) {
+      pairs.add(text.substring(i - 1, i + 1));
+      if (pairs.length == maxPairs) break;
+    }
+    if (pairs.length == maxPairs) break;
+  }
+  // As questions get longer, two pairs from one short word are too weak.
+  final minimumHits = (pairs.length / 4).ceil().clamp(2, 4);
+
   final scored = <List<Object>>[];
   for (final article in articles) {
     int score = 0;
@@ -192,6 +208,24 @@ List<List<Object>> _keywordRetrieve(
       if (titleLower.contains(word)) score += 3;
       if (summaryLower.contains(word)) score += 2;
       if (tagsLower.any((t) => t.contains(word))) score += 2;
+    }
+
+    if (pairs.length >= 2) {
+      var hits = 0;
+      var titleHits = 0;
+      for (final pair in pairs) {
+        if (titleLower.contains(pair)) {
+          hits++;
+          titleHits++;
+        } else if (tagsLower.any((t) => t.contains(pair)) ||
+            summaryLower.contains(pair)) {
+          hits++;
+        }
+      }
+      if (hits >= minimumHits) {
+        if (score > 0) score += pairs.length * 2;
+        score += hits + titleHits;
+      }
     }
 
     if (score > 0) {

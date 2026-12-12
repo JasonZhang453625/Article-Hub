@@ -178,7 +178,8 @@ class _ShareHandlerState extends ConsumerState<ShareHandler>
 
   Future<void> _handleSharedMedia(List<SharedMediaFile> media) async {
     for (final file in media) {
-      if (file.path.endsWith('.json')) {
+      if (file.path.endsWith('.json') &&
+          !RegExp(r'https?://', caseSensitive: false).hasMatch(file.path)) {
         _handleBackupFile(file.path);
         return;
       }
@@ -312,23 +313,8 @@ class _ShareHandlerState extends ConsumerState<ShareHandler>
     for (final file in media) {
       final text = file.path.trim();
       if (text.isEmpty) continue;
-      final url = _findUrlInText(text);
+      final url = sharedUrl(text);
       if (url != null) return url;
-    }
-    return null;
-  }
-
-  String? _findUrlInText(String text) {
-    final cleaned = cleanUrl(text);
-    if (isValidUrl(cleaned)) return cleaned;
-    final urlPattern = RegExp(r'https?://[^\s]+');
-    final match = urlPattern.firstMatch(text);
-    if (match != null) {
-      final candidate = match.group(0);
-      if (candidate != null) {
-        final c = cleanUrl(candidate);
-        if (isValidUrl(c)) return c;
-      }
     }
     return null;
   }

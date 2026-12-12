@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:uuid/uuid.dart';
 
+import '../../shared/utils/file_content_utils.dart';
 import '../models/passage.dart';
 import '../models/source_platform.dart';
 import 'attachment_store.dart';
@@ -103,6 +106,13 @@ class LocalFileImporter {
     final abs = await _attachments.resolveAbsolutePath(article.localFilePath);
     if (abs == null) {
       throw StateError('Local file missing for article ${article.id}');
+    }
+    if (article.localMimeType == 'text/plain' ||
+        article.localMimeType == 'text/markdown') {
+      final raw = await File(abs).readAsString();
+      return !article.isFullText && article.localMimeType == 'text/markdown'
+          ? markdownToPlainText(raw)
+          : raw;
     }
     return extractContent(abs, article.localMimeType, onProgress: onProgress);
   }

@@ -60,7 +60,8 @@ class HiveArticleRepository implements ArticleRepository {
       return article.title.toLowerCase().contains(lower) ||
           article.url.toLowerCase().contains(lower) ||
           article.tags.any((tag) => tag.toLowerCase().contains(lower)) ||
-          article.notes.toLowerCase().contains(lower);
+          article.notes.toLowerCase().contains(lower) ||
+          article.retrievalText.toLowerCase().contains(lower);
     }).toList();
     results.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return results;

@@ -10,7 +10,29 @@ String cleanUrl(String input) {
   return url;
 }
 
+/// Shared links often arrive with a platform caption. Keep the actual path,
+/// query and fragment intact, including balanced parentheses and encoded text.
+String? sharedUrl(String text) {
+  final matches = RegExp(r'https?://[^\s，。！？；、【】「」《》“”<>"]+').allMatches(text);
+  for (final match in matches) {
+    var url = match[0]!;
+    if (text.trim() != url && !url.contains('?') && !url.contains('#')) {
+      url = url.replaceFirst(RegExp(r'[.,;!]+$'), '');
+    }
+    for (final pair in ['()', '[]', '（）']) {
+      while (url.endsWith(pair[1]) &&
+          pair[1].allMatches(url).length > pair[0].allMatches(url).length) {
+        url = url.substring(0, url.length - 1);
+      }
+    }
+    if (isValidUrl(url)) return url;
+  }
+  final bare = cleanUrl(text);
+  return isValidUrl(bare) ? bare : null;
+}
+
 bool isValidUrl(String url) {
+  if (RegExp(r'\s').hasMatch(url)) return false;
   final uri = Uri.tryParse(url);
   if (uri == null) return false;
   if (uri.scheme != 'http' && uri.scheme != 'https') return false;

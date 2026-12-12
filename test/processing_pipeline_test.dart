@@ -63,6 +63,7 @@ void main() {
     url: 'https://example.com/post',
     title: 'placeholder',
     source: SourcePlatform.web,
+    createdAt: DateTime.utc(2026),
     processingStatus: ProcessingStatus.pending,
   );
 
@@ -207,7 +208,7 @@ void main() {
     test(
       'one AI request stores structured memory and generated tags',
       () async {
-        final seed = seedArticle().copyWith(tags: ['stale-ai-tag']);
+        final seed = seedArticle().copyWith(tags: ['manual-tag']);
         final notifier = await seedAndGetNotifier(seed);
         final settings = AppSettings(
           aiBaseUrl: 'https://example.com/v1',
@@ -272,7 +273,7 @@ void main() {
         expect(result?.memory?.overview, 'Generated overview.');
         expect(result?.memory?.generation?.model, 'test-model');
         expect(result?.summary, isNull);
-        expect(result?.tags, ['AI tag', 'Agent SDK']);
+        expect(result?.tags, ['manual-tag', 'AI tag', 'Agent SDK']);
         expect(result?.processingStatus, ProcessingStatus.completed);
       },
     );

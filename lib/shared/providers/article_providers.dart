@@ -24,7 +24,8 @@ final hiveInitProvider = FutureProvider<void>((ref) async {
   await Hive.initFlutter();
   // Check before settings/repository providers create their boxes.
   await UserGuideStore.initialize(
-    isNewInstall: !await Hive.boxExists('app_settings') &&
+    isNewInstall:
+        !await Hive.boxExists('app_settings') &&
         !await Hive.boxExists(HiveArticleRepository.boxName),
   );
   if (!Hive.isAdapterRegistered(Article.typeId)) {
@@ -70,6 +71,15 @@ final articlesProvider =
 class ArticlesNotifier extends StateNotifier<AsyncValue<List<Article>>> {
   final Ref _ref;
   List<Article> _cached = [];
+  Future<void> _writes = Future.value();
+
+  // Serialize local writes and their matching outbox changes. Network work
+  // (AI, embeddings) must stay outside this critical section.
+  Future<T> _write<T>(Future<T> Function() action) {
+    final result = _writes.then((_) => action());
+    _writes = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   ArticlesNotifier(this._ref) : super(const AsyncValue.loading()) {
     _load();
@@ -77,34 +87,157 @@ class ArticlesNotifier extends StateNotifier<AsyncValue<List<Article>>> {
 
   Future<void> _load() async {
     final repo = await _ref.read(articleRepositoryProvider.future);
+    if (!mounted) return;
     _cached = repo.getAll();
     state = AsyncValue.data(List.unmodifiable(_cached));
   }
 
   void _emit() {
+    if (!mounted) return;
     state = AsyncValue.data(List.unmodifiable(_cached));
   }
 
-  Future<void> add(Article article) async {
+  Future<void> add(Article article) => _write(() async {
     final repo = await _ref.read(articleRepositoryProvider.future);
     await repo.add(article);
     await _enqueueArticle(article);
     _cached.add(article);
     _cached.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     _emit();
-  }
+    if (article.url.startsWith('memora://chat/') && article.hasMemory) {
+      _updateIndex(article);
+    }
+  });
 
   Future<void> update(Article article) async {
-    final repo = await _ref.read(articleRepositoryProvider.future);
-    await repo.update(article);
-    await _enqueueArticle(article);
-    final idx = _cached.indexWhere((a) => a.id == article.id);
-    if (idx != -1) {
-      _cached[idx] = article;
-      _cached.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    }
-    _emit();
+    await _change(article.id, (_) => article);
   }
+
+  Future<Article?> _change(String id, Article? Function(Article) patch) =>
+      _write(() async {
+        if (!mounted) return null;
+        final repo = await _ref.read(articleRepositoryProvider.future);
+        final current = repo.getById(id);
+        if (!mounted || current == null) return null;
+        final next = patch(current);
+        if (next == null) return null;
+        await repo.update(next);
+        await _enqueueArticle(next);
+        final idx = _cached.indexWhere((a) => a.id == id);
+        if (idx != -1) {
+          _cached[idx] = next;
+          _cached.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        }
+        _emit();
+        return next;
+      });
+
+  Future<void> updateDetails(Article before, Article edited) async {
+    await _change(before.id, (latest) {
+      final removed = before.tags.toSet().difference(edited.tags.toSet());
+      return latest.copyWith(
+        title: before.title == edited.title ? latest.title : edited.title,
+        notes: before.notes == edited.notes ? latest.notes : edited.notes,
+        isFavorite: before.isFavorite == edited.isFavorite
+            ? latest.isFavorite
+            : edited.isFavorite,
+        tags: {
+          ...latest.tags.where((t) => !removed.contains(t)),
+          ...edited.tags.where((t) => !before.tags.contains(t)),
+        }.toList(),
+        folderId:
+            (before.folderId == edited.folderId
+                ? latest.folderId
+                : edited.folderId) ??
+            Article.clearValue,
+      );
+    });
+  }
+
+  Future<void> saveQueueState(Article next) async {
+    await _change(
+      next.id,
+      (current) => current.copyWith(
+        processingStatus: next.processingStatus,
+        processingStage: next.processingStage ?? Article.clearValue,
+        processingError: next.processingError ?? Article.clearValue,
+        retryCount: next.retryCount,
+        regenerateMemory: next.regenerateMemory,
+        isFullText: next.isFullText,
+        hostedTaskGeneration: next.hostedTaskGeneration ?? Article.clearValue,
+        suggestedFolderId: next.suggestedFolderId ?? Article.clearValue,
+        lastProcessedAt: next.lastProcessedAt ?? Article.clearValue,
+      ),
+    );
+  }
+
+  /// Progress writes never replace a user edit or recreate a deleted entry.
+  /// Keep a successful summary as a recovery checkpoint on first generation.
+  /// For regeneration the previous memory remains authoritative until success.
+  Future<Article?> saveProgress(Article next, {Article? started}) => _change(
+    next.id,
+    (current) {
+      if (current.url != next.url ||
+          current.createdAt.millisecondsSinceEpoch !=
+              next.createdAt.millisecondsSinceEpoch ||
+          current.regenerateMemory != next.regenerateMemory) {
+        return null;
+      }
+      if (started == null) {
+        return current.copyWith(
+          processingStatus: next.processingStatus,
+          processingStage: next.processingStage ?? Article.clearValue,
+          processingError: next.processingError ?? Article.clearValue,
+          lastProcessedAt: next.lastProcessedAt ?? Article.clearValue,
+          hostedTaskGeneration: next.hostedTaskGeneration ?? Article.clearValue,
+          imageUnderstanding:
+              next.imageUnderstanding ?? current.imageUnderstanding,
+          memory: next.regenerateMemory
+              ? current.memory
+              : next.memory ?? current.memory,
+          summary: !next.regenerateMemory && next.memory != null
+              ? Article.clearValue
+              : current.summary,
+        );
+      }
+      final assignedFolder = current.folderId == started.folderId
+          ? next.folderId
+          : current.folderId;
+      return next.copyWith(
+        title: current.title == started.title ? next.title : current.title,
+        notes: current.notes,
+        isFavorite: current.isFavorite,
+        tags: {
+          ...current.tags,
+          ...next.tags.where((t) => !started.tags.contains(t)),
+        }.toList(),
+        folderId: assignedFolder ?? Article.clearValue,
+        summaryFeedback: next.regenerateMemory
+            ? Article.clearValue
+            : current.summaryFeedback,
+        regenerateMemory: false,
+      );
+    },
+  );
+
+  Future<void> putCurrentIndex(IndexService index, IndexRecord record) =>
+      _write(() async {
+        if (!mounted) return;
+        final repo = await _ref.read(articleRepositoryProvider.future);
+        final current = repo.getById(record.articleId);
+        if (!mounted ||
+            current == null ||
+            !current.hasPublishedMemory ||
+            record.fingerprint !=
+                contentFingerprint(
+                  current.title,
+                  current.retrievalText,
+                  current.tags,
+                )) {
+          return;
+        }
+        await index.put(record);
+      });
 
   Future<void> updateGeneratedSummary(
     String articleId,
@@ -113,36 +246,21 @@ class ArticlesNotifier extends StateNotifier<AsyncValue<List<Article>>> {
     List<String> generatedTags,
     String? coverImageUrl,
   ) async {
-    final repo = await _ref.read(articleRepositoryProvider.future);
-    final current = repo.getById(articleId);
-    if (current == null) return;
-
-    final mergedTags = [...current.tags];
-    final existingTags = current.tags.toSet();
-    for (final tag in generatedTags) {
-      if (existingTags.add(tag)) mergedTags.add(tag);
-    }
-    final updated = current.copyWith(
-      title: generatedTitle ?? current.title,
-      tags: mergedTags,
-      summary: Article.clearValue,
-      memory: memory,
-      summaryFeedback: Article.clearValue,
-      coverImageUrl: coverImageUrl ?? current.coverImageUrl,
-      lastProcessedAt: DateTime.now(),
-      isFullText: false,
+    final updated = await _change(
+      articleId,
+      (current) => current.copyWith(
+        title: generatedTitle ?? current.title,
+        tags: {...current.tags, ...generatedTags}.toList(),
+        summary: Article.clearValue,
+        memory: memory,
+        summaryFeedback: Article.clearValue,
+        coverImageUrl: coverImageUrl ?? current.coverImageUrl,
+        lastProcessedAt: DateTime.now(),
+        isFullText: false,
+        regenerateMemory: false,
+      ),
     );
-    await repo.update(updated);
-    await _enqueueArticle(updated);
-
-    final idx = _cached.indexWhere((a) => a.id == articleId);
-    if (idx != -1) {
-      _cached[idx] = updated;
-      _cached.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    }
-    _emit();
-
-    _updateIndex(updated);
+    if (updated != null && mounted) _updateIndex(updated);
   }
 
   void _updateIndex(Article article) {
@@ -154,9 +272,10 @@ class ArticlesNotifier extends StateNotifier<AsyncValue<List<Article>>> {
     final input = IndexService.buildEmbeddingInput(article);
     embedding
         .embed(input)
-        .then((result) {
+        .then((result) async {
           if (result == null) return;
-          index.put(
+          await putCurrentIndex(
+            index,
             IndexRecord(
               articleId: article.id,
               model: result.model,
@@ -174,7 +293,7 @@ class ArticlesNotifier extends StateNotifier<AsyncValue<List<Article>>> {
         });
   }
 
-  Future<void> delete(String id) async {
+  Future<void> delete(String id) => _write(() async {
     final repo = await _ref.read(articleRepositoryProvider.future);
     await repo.delete(id);
     await AttachmentStore().deleteForArticle(id);
@@ -185,12 +304,15 @@ class ArticlesNotifier extends StateNotifier<AsyncValue<List<Article>>> {
           collection: SyncCollections.articles,
           itemId: id,
         );
-    _ref.read(indexServiceProvider).delete(id).catchError((_) {});
+    await _ref.read(indexServiceProvider).delete(id).catchError((_) {});
     _cached.removeWhere((a) => a.id == id);
     _emit();
-  }
+  });
 
-  Future<int> importAll(Iterable<Article> articles) async {
+  Future<int> importAll(Iterable<Article> articles) =>
+      _write(() => _importAll(articles));
+
+  Future<int> _importAll(Iterable<Article> articles) async {
     final repo = await _ref.read(articleRepositoryProvider.future);
     final imported = articles.toList(growable: false);
     final count = await repo.importAll(imported);
@@ -219,36 +341,46 @@ class ArticlesNotifier extends StateNotifier<AsyncValue<List<Article>>> {
         );
   }
 
-  Future<int> addMany(Iterable<String> urls) async {
-    final uuid = const Uuid();
-    final articles = <Article>[];
-    for (final url in urls) {
-      final cleaned = cleanUrl(url);
-      if (!isValidUrl(cleaned)) continue;
-      articles.add(
-        Article(
-          id: uuid.v4(),
-          url: cleaned,
-          title: extractDomain(cleaned),
-          source: SourcePlatform.fromUrl(cleaned),
-        ),
-      );
-    }
-    if (articles.isEmpty) return 0;
-    return importAll(articles);
-  }
+  Future<int> addMany(Iterable<String> urls, {bool fullText = false}) =>
+      _write(() async {
+        final repo = await _ref.read(articleRepositoryProvider.future);
+        final seen = repo.getAll().map((a) => a.url).toSet();
+        final uuid = const Uuid();
+        final articles = <Article>[];
+        for (final url in urls) {
+          final cleaned = cleanUrl(url);
+          if (!isValidUrl(cleaned) || !seen.add(cleaned)) continue;
+          articles.add(
+            Article(
+              id: uuid.v4(),
+              url: cleaned,
+              title: extractDomain(cleaned),
+              source: SourcePlatform.fromUrl(cleaned),
+              processingStatus: ProcessingStatus.pending,
+              isFullText: fullText,
+            ),
+          );
+        }
+        if (articles.isEmpty) return 0;
+        return _importAll(articles);
+      });
 
-  Future<void> clearFolder(String folderId) async {
+  Future<void> clearFolder(String folderId) => _write(() async {
     final repo = await _ref.read(articleRepositoryProvider.future);
+    // Hive and the notifier may point at the very same mutable objects.
+    final ids = repo
+        .getAll()
+        .where((a) => a.folderId == folderId)
+        .map((a) => a.id)
+        .toList();
     await repo.unsetFolderBatch(folderId);
-    for (final article in _cached) {
-      if (article.folderId == folderId) {
-        article.folderId = null;
-        await _enqueueArticle(article);
-      }
+    for (final id in ids) {
+      final article = repo.getById(id);
+      if (article != null) await _enqueueArticle(article);
     }
+    _cached = repo.getAll();
     _emit();
-  }
+  });
 
   void refresh() {
     _load();

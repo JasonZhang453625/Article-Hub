@@ -66,9 +66,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         notes: _notesController.text.trim(),
         tags: _tags,
         isFavorite: _isFavorite,
-        folderId: _selectedFolderId,
+        folderId: _selectedFolderId ?? Article.clearValue,
       );
-      await ref.read(articlesProvider.notifier).update(updated);
+      await ref
+          .read(articlesProvider.notifier)
+          .updateDetails(widget.article, updated);
       if (mounted) {
         Navigator.of(context).pop();
       }

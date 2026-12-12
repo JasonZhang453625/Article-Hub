@@ -89,8 +89,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       final text = data?.text?.trim();
       if (text == null || text.isEmpty) return;
 
-      final cleaned = cleanUrl(text);
-      if (!isValidUrl(cleaned)) return;
+      final cleaned = sharedUrl(text);
+      if (cleaned == null) return;
       if (_handledClipboardUrls.contains(cleaned)) return;
 
       // Don't suggest links the user has already saved.

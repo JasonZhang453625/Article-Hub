@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/source_platform.dart';
 import '../../../shared/providers/locale_provider.dart';
+import '../../../shared/utils/url_helpers.dart';
 
 class UrlInputField extends ConsumerWidget {
   final TextEditingController controller;
@@ -44,8 +45,8 @@ class UrlInputField extends ConsumerWidget {
                       final data = await Clipboard.getData('text/plain');
                       final text = data?.text;
                       if (text != null && text.isNotEmpty) {
-                        controller.text = text;
-                        onChanged(text);
+                        controller.text = sharedUrl(text) ?? text;
+                        onChanged(controller.text);
                       }
                     } catch (_) {
                       onPasteError?.call();
@@ -62,9 +63,7 @@ class UrlInputField extends ConsumerWidget {
             if (value == null || value.trim().isEmpty) {
               return s.pleaseEnterUrl;
             }
-            final uri = Uri.tryParse(value.trim());
-            if (uri == null ||
-                (uri.scheme != 'http' && uri.scheme != 'https')) {
+            if (!isValidUrl(cleanUrl(value))) {
               return s.pleaseEnterValidUrl;
             }
             return null;

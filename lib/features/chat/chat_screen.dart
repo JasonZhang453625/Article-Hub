@@ -759,10 +759,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     final articles = ref.read(articlesProvider).valueOrNull ?? [];
     final completedArticles = articles
-        .where(
-          (a) =>
-              a.processingStatus == ProcessingStatus.completed && a.hasMemory,
-        )
+        .where((a) => a.hasPublishedMemory)
         .toList();
 
     final hostedAgentForCreate = ref.read(hostedAgentServiceProvider);
@@ -2129,7 +2126,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final articles = ref.watch(articlesProvider).valueOrNull ?? [];
     final articlesById = {for (final article in articles) article.id: article};
     final hasKnowledge = articles.any(
-      (a) => a.processingStatus == ProcessingStatus.completed && a.hasMemory,
+      (a) => a.hasPublishedMemory,
     );
     final s = ref.watch(stringsProvider);
     final chatAsync = ref.watch(chatSessionsProvider);
