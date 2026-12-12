@@ -1,0 +1,4 @@
+# Metadata for the existing gitlink. CI resolves the live site independently.
+[submodule "landing-page"]
+	path = landing-page
+	url = https://github.com/JasonZhang453625/Memora-Landing-Page.git
