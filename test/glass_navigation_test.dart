@@ -27,6 +27,7 @@ import 'package:memora/shared/widgets/glass_controls.dart';
 import 'package:memora/shared/widgets/glass_physics.dart';
 import 'package:memora/shared/widgets/glass_search_field.dart';
 import 'package:memora/shared/widgets/glass_surface.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 void main() {
   group('Glass physics', () {
@@ -678,6 +679,11 @@ Future<(GoRouter, ProviderContainer)> _pumpShell(
   double textScale = 1,
   Size size = const Size(360, 780),
 }) async {
+  // On Linux the shell mounts ShareHandler, but widget tests have no native plugin.
+  ReceiveSharingIntent.setMockValues(
+    initialMedia: const [],
+    mediaStream: const Stream<List<SharedMediaFile>>.empty(),
+  );
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetPhysicalSize);
