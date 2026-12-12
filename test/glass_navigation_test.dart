@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,15 +10,18 @@ import 'package:go_router/go_router.dart';
 import 'package:memora/data/models/passage.dart';
 import 'package:memora/data/models/source_platform.dart';
 import 'package:memora/data/repositories/article_repository.dart';
+import 'package:memora/data/services/auth_service.dart';
 import 'package:memora/features/home/home_screen.dart';
 import 'package:memora/features/shell/app_shell.dart';
 import 'package:memora/features/shell/glass_bottom_navigation.dart';
 import 'package:memora/features/shell/glass_navigation_rail.dart';
+import 'package:memora/shared/providers/auth_provider.dart';
 import 'package:memora/shared/providers/connectivity_provider.dart';
 import 'package:memora/shared/providers/home_navigation_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
 import 'package:memora/shared/providers/user_guide_provider.dart';
+import 'package:memora/shared/widgets/delayed_reveal.dart';
 import 'package:memora/shared/widgets/glass_backdrop.dart';
 import 'package:memora/shared/widgets/glass_controls.dart';
 import 'package:memora/shared/widgets/glass_physics.dart';
@@ -96,6 +100,98 @@ void main() {
     }
     await drag.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('dock follows revealed content and never keeps the previous tab', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      expect(await GlassShaderPrograms.loadSurface(), isNotNull);
+    });
+    final memoryColor = ValueNotifier(const Color(0xFF00FF00));
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    addTearDown(memoryColor.dispose);
+    final (router, _) = await _pumpShell(
+      tester,
+      page: (path) => switch (path) {
+        '/knowledge' => GlassBackdropGroup(
+          child: GlassBackdropSource(
+            child: ListView(
+              controller: scroll,
+              itemExtent: 800,
+              padding: EdgeInsets.zero,
+              children: [
+                DelayedReveal(
+                  delayMs: 180,
+                  child: ValueListenableBuilder<Color>(
+                    valueListenable: memoryColor,
+                    builder: (_, color, _) => ColoredBox(color: color),
+                  ),
+                ),
+                const ColoredBox(color: Color(0xFF00FF00)),
+              ],
+            ),
+          ),
+        ),
+        '/settings' => const ColoredBox(color: Color(0xFF0000FF)),
+        _ => const ColoredBox(color: Color(0xFFFF0000)),
+      },
+    );
+    final dock = find.byKey(const ValueKey('glass-navigation-labels'));
+    final surface = tester.widget<GlassSurface>(
+      find.descendant(of: dock, matching: find.byType(GlassSurface)),
+    );
+    final optics = surface.optics!;
+    expect(optics.bottomGaussianSigma, 2.6);
+    expect(optics.frostBlur, 0, reason: 'Avoid a second blur in the shader');
+    expect(optics.dispersion, 0);
+    expect(optics.tintCover, 0.60);
+    expect(optics.saturation, 1.45);
+
+    Future<String> sample() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(dock);
+      final rgb = await tester.runAsync(() async {
+        // The next frame may already be scheduled. Read the layer that was
+        // actually submitted, without forcing the pending repaint.
+        final layer = boundary.debugLayer! as OffsetLayer;
+        final image = await layer.toImage(Offset.zero & boundary.size);
+        try {
+          final bytes = (await image.toByteData())!;
+          // Sample the gap between the two middle icons, inside the frosted dock.
+          final offset =
+              4 * ((image.height ~/ 2) * image.width + image.width ~/ 2);
+          return [for (var i = 0; i < 3; i++) bytes.getUint8(offset + i)];
+        } finally {
+          image.dispose();
+        }
+      });
+      final high = rgb!.reduce((a, b) => a > b ? a : b);
+      if (rgb.where((c) => high - c < 10).length != 1) return 'neutral';
+      return ['red', 'green', 'blue'][rgb.indexOf(high)];
+    }
+
+    expect(await sample(), 'red');
+    router.go('/knowledge');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(await sample(), 'green', reason: 'Delayed cards became visible');
+    memoryColor.value = const Color(0xFFFF0000);
+    await tester.pumpAndSettle();
+    expect(await sample(), 'red', reason: 'Updated without scrolling');
+    scroll.jumpTo(800);
+    await tester.pumpAndSettle();
+    expect(await sample(), 'green', reason: 'Scrolled to the next card');
+    router.go('/settings');
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(await sample(), isNot('green'), reason: 'No old tab during switch');
+    await tester.pumpAndSettle();
+    expect(await sample(), 'blue');
+    router.go('/knowledge');
+    await tester.pumpAndSettle();
+    expect(await sample(), 'green', reason: 'Returned to the scrolled list');
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   group('GlassButton', () {
@@ -523,6 +619,11 @@ void main() {
   });
 }
 
+class _SignedOutAuth extends AuthService {
+  @override
+  Future<AuthSession?> loadSession() async => null;
+}
+
 class _RecordingBackdrop extends GlassBackdropController {
   final samples = <ui.Image?>[];
 
@@ -571,6 +672,7 @@ class _EmptyArticleRepository implements ArticleRepository {
 
 Future<(GoRouter, ProviderContainer)> _pumpShell(
   WidgetTester tester, {
+  Widget Function(String path)? page,
   bool hideInbox = false,
   bool reducedMotion = false,
   double textScale = 1,
@@ -591,7 +693,8 @@ Future<(GoRouter, ProviderContainer)> _pumpShell(
               routes: [
                 GoRoute(
                   path: path,
-                  builder: (_, _) => SizedBox.expand(key: ValueKey(path)),
+                  builder: (_, _) =>
+                      page?.call(path) ?? SizedBox.expand(key: ValueKey(path)),
                 ),
               ],
             ),
@@ -601,6 +704,7 @@ Future<(GoRouter, ProviderContainer)> _pumpShell(
   );
   final container = ProviderContainer(
     overrides: [
+      authServiceProvider.overrideWithValue(_SignedOutAuth()),
       hiveInitProvider.overrideWith((ref) => Completer<void>().future),
       languageIndexProvider.overrideWith((ref) => 2),
       hideInboxTabProvider.overrideWith((ref) => hideInbox),

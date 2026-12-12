@@ -99,6 +99,7 @@ class GlassOptics {
   final double bendCurve;
   final double bendDepth;
   final double frostBlur;
+  final double bottomGaussianSigma;
   final double tintCover;
   final double edgeClear;
   final double saturation;
@@ -122,6 +123,7 @@ class GlassOptics {
     this.bendCurve = 1.6,
     this.bendDepth = 1.0,
     this.frostBlur = 0.0,
+    this.bottomGaussianSigma = 0.0,
     this.tintCover = 0.24,
     this.edgeClear = 0.20,
     this.saturation = 1.15,
@@ -149,6 +151,7 @@ class GlassOptics {
           bendCurve == other.bendCurve &&
           bendDepth == other.bendDepth &&
           frostBlur == other.frostBlur &&
+          bottomGaussianSigma == other.bottomGaussianSigma &&
           tintCover == other.tintCover &&
           edgeClear == other.edgeClear &&
           saturation == other.saturation &&
@@ -173,6 +176,7 @@ class GlassOptics {
     bendCurve,
     bendDepth,
     frostBlur,
+    bottomGaussianSigma,
     tintCover,
     edgeClear,
     saturation,
@@ -264,13 +268,18 @@ class GlassOptics {
 
   /// Floating navigation dock glass (clear frosted refracting capsule so page
   /// content remains legible and visibly bends along the curved glass rim).
-  factory GlassOptics.dock({required bool dark, bool showShadow = true}) {
+  factory GlassOptics.dock({
+    required bool dark,
+    bool showShadow = true,
+    double bottomGaussianSigma = 0.0,
+  }) {
     return GlassOptics(
       bevel: 54.0,
       refract: 44.0,
-      dispersion: 0.16,
+      dispersion: bottomGaussianSigma > 0 ? 0.0 : 0.16,
       bendDepth: 1.25,
-      frostBlur: 4.6,
+      frostBlur: bottomGaussianSigma > 0 ? 0.0 : 4.6,
+      bottomGaussianSigma: bottomGaussianSigma,
       tintCover: dark ? 0.38 : 0.60,
       saturation: 1.45,
       rim: dark ? 0.58 : 0.62,
@@ -703,6 +712,19 @@ class _GlassSurfacePainter extends CustomPainter {
           xAxis = ax;
           yAxis = ay;
           samplerImage = sceneImage;
+          final sigma = optics.bottomGaussianSigma;
+          if (sigma > 0) {
+            // Include the refracted rim and filter support above the dock.
+            samplerImage = backdrop!.blurBottomBand(
+              sceneImage,
+              heightDp: source.size.height - o.dy + optics.refract + 3 * sigma,
+              sigmaDp: sigma,
+            );
+            final scale = source.size.height / sceneImage.height;
+            final top = sceneImage.height - samplerImage.height;
+            origin = o - Offset(0, top * scale);
+            sceneSize = Size(source.size.width, samplerImage.height * scale);
+          }
         } else {
           effectiveMode = 2.0;
         }

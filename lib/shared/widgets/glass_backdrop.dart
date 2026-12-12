@@ -109,11 +109,34 @@ class GlassBackdropController extends ChangeNotifier {
 
   final GlobalKey boundaryKey = GlobalKey();
   ui.Image? _image;
+  ui.Image? _bottomBand;
+  double _bandSigma = 0;
 
   bool _dirty = true;
   bool _disposed = false;
   bool _reportedFailure = false;
   Duration? _lastFrame;
+  bool _refreshQueued = false;
+  bool _switchingPage = false;
+
+  // A branch can change before its IndexedStack has painted the new page.
+  // Do not sample the outgoing layer during that frame.
+  void _switchPage() {
+    _switchingPage = true;
+    _lastFrame = null;
+    _queueRefresh();
+    requestCapture();
+  }
+
+  void _queueRefresh() {
+    if (_disposed || _refreshQueued) return;
+    _refreshQueued = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _refreshQueued = false;
+      _switchingPage = false;
+      requestCapture();
+    });
+  }
 
   void requestCapture() {
     if (_disposed) return;
@@ -125,7 +148,7 @@ class GlassBackdropController extends ChangeNotifier {
   /// A moving lens also needs the current dock labels on animation frames
   /// that have no scroll event. Static pages can reuse the previous image.
   ui.Image? frameImage() {
-    if (_disposed) return null;
+    if (_disposed || _switchingPage) return null;
     final binding = SchedulerBinding.instance;
     final time = binding.currentFrameTimeStamp;
     if (_lastFrame == time || (!_dirty && !refreshOnPaint)) return _image;
@@ -138,15 +161,19 @@ class GlassBackdropController extends ChangeNotifier {
       return null;
     }
     try {
+      // Recording the source also calls its layer's addToScene. Mark the
+      // frame first so that our own capture never requests another capture.
+      _lastFrame = time;
       final next = source.toImageSync(pixelRatio: pixelRatio);
       final old = _image;
       _image = next;
+      _discardBand();
       _dirty = false;
-      _lastFrame = time;
       if (old != null) {
         binding.addPostFrameCallback((_) => old.dispose());
       }
     } catch (error) {
+      _lastFrame = null;
       if (!_reportedFailure) {
         debugPrint('Glass backdrop unavailable: $error');
         _reportedFailure = true;
@@ -156,12 +183,98 @@ class GlassBackdropController extends ChangeNotifier {
     return _image;
   }
 
+  void _discardBand() {
+    final old = _bottomBand;
+    _bottomBand = null;
+    if (old != null) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
+
+  /// Blur only the dock's strip, leaving the shared frame sharp for buttons.
+  /// Keep the filter in snapshot pixels so sigma is stable across densities.
+  ui.Image blurBottomBand(
+    ui.Image frame, {
+    required double heightDp,
+    required double sigmaDp,
+  }) {
+    assert(identical(frame, _image));
+    final height = (heightDp * pixelRatio).ceil().clamp(1, frame.height);
+    final cached = _bottomBand;
+    if (cached != null && cached.height == height && _bandSigma == sigmaDp) {
+      return cached;
+    }
+    final sigma = sigmaDp * pixelRatio;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..clipRect(Rect.fromLTWH(0, 0, frame.width.toDouble(), height.toDouble()))
+      ..drawImage(
+        frame,
+        Offset(0, (height - frame.height).toDouble()),
+        Paint()
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: sigma,
+            sigmaY: sigma,
+            tileMode: ui.TileMode.clamp,
+          ),
+      );
+    final picture = recorder.endRecording();
+    try {
+      final next = picture.toImageSync(frame.width, height);
+      _discardBand();
+      _bandSigma = sigmaDp;
+      return _bottomBand = next;
+    } finally {
+      picture.dispose();
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _bottomBand?.dispose();
+    _bottomBand = null;
     _image?.dispose();
     _image = null;
     super.dispose();
+  }
+}
+
+// The shell's child navigators and list items can repaint or fade in without
+// rebuilding the shell or sending a scroll notification. Retained layers skip
+// addToScene, so a static page doesn't need a timer or a running ticker.
+class _PageBoundary extends RepaintBoundary {
+  final GlassBackdropController controller;
+
+  _PageBoundary(this.controller, {required super.child})
+    : super(key: controller.boundaryKey);
+
+  @override
+  RenderRepaintBoundary createRenderObject(BuildContext context) =>
+      _PageRenderBoundary(controller);
+}
+
+class _PageRenderBoundary extends RenderRepaintBoundary {
+  final GlassBackdropController controller;
+  _PageRenderBoundary(this.controller);
+
+  @override
+  OffsetLayer updateCompositedLayer({required OffsetLayer? oldLayer}) =>
+      oldLayer ?? _PageLayer(controller);
+}
+
+class _PageLayer extends OffsetLayer {
+  final GlassBackdropController controller;
+  _PageLayer(this.controller);
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    super.addToScene(builder);
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks &&
+        controller._lastFrame != binding.currentFrameTimeStamp) {
+      controller._queueRefresh();
+    }
   }
 }
 
@@ -170,11 +283,13 @@ class GlassBackdropController extends ChangeNotifier {
 class GlassBackdropSource extends StatefulWidget {
   final Widget child;
   final Object? repaintToken;
+  final bool trackSceneChanges;
 
   const GlassBackdropSource({
     super.key,
     required this.child,
     this.repaintToken,
+    this.trackSceneChanges = false,
   });
 
   @override
@@ -235,7 +350,10 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
   @override
   void didUpdateWidget(GlassBackdropSource oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.repaintToken != widget.repaintToken ||
+    final tokenChanged = oldWidget.repaintToken != widget.repaintToken;
+    if (widget.trackSceneChanges && tokenChanged) {
+      _controller?._switchPage();
+    } else if (tokenChanged ||
         (_controller?.refreshOnPaint == false &&
             oldWidget.child != widget.child)) {
       _controller?.requestCapture();
@@ -246,6 +364,11 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
   Widget build(BuildContext context) {
     final controller = _controller;
     if (controller == null) return widget.child;
+    // The dock samples the outer page. The lens samples the dock itself.
+    final content = GlassBackdropScope(
+      controller: _parentController,
+      child: widget.child,
+    );
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification is ScrollEndNotification ||
@@ -254,16 +377,9 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
         }
         return false;
       },
-      child: RepaintBoundary(
-        key: controller.boundaryKey,
-        // Expose the outer parent backdrop (never `controller` itself) so nested
-        // glass docks can refract the page behind them while sibling lenses
-        // refract the dock + labels cleanly without feedback loops.
-        child: GlassBackdropScope(
-          controller: _parentController,
-          child: widget.child,
-        ),
-      ),
+      child: widget.trackSceneChanges
+          ? _PageBoundary(controller, child: content)
+          : RepaintBoundary(key: controller.boundaryKey, child: content),
     );
   }
 }

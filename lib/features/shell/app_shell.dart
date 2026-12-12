@@ -252,7 +252,8 @@ class _MobileShell extends StatelessWidget {
         resizeToAvoidBottomInset: false,
         extendBody: showContentBehindNavigation,
         body: GlassBackdropSource(
-          repaintToken: currentIndex,
+          repaintToken: navigationShell.currentIndex,
+          trackSceneChanges: true,
           child: Column(
             children: [
               ?offlineBanner,

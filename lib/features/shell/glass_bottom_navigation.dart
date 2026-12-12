@@ -351,6 +351,7 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                             optics: GlassOptics.dock(
                               dark: dark,
                               showShadow: false,
+                              bottomGaussianSigma: 2.6,
                             ),
                             tintColor: dark
                                 ? const Color(0xFF1B242E)
