@@ -4,6 +4,7 @@ on:
     tags: ['v*']
     branches: [main]
     paths:
+      - '.gitmodules'
       - '.github/workflows/release.yml'
       - '.github/actions/flutter-ci/**'
       - 'deploy/**'
@@ -250,10 +251,8 @@ jobs:
           if [[ $(gh release view "$TAG" --json isDraft --jq .isDraft) == true ]]; then
             gh release upload "$TAG" .release/app-release.apk .release/app-release.apk.sha256 .release/latest.json --clobber
           fi
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/release.json" 2>/dev/null || {
-            id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
-            gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/release.json"
-          }
+          id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/release.json"
           for file in app-release.apk app-release.apk.sha256 latest.json; do
             digest=$(sha256sum ".release/$file" | cut -d' ' -f1)
             jq -e --arg file "$file" --arg hash "sha256:$digest" \
@@ -276,7 +275,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          if [[ $(gh release view "$TAG" --json isDraft --jq .isDraft) == true ]]; then
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          if [[ "$draft" == true ]]; then
             gh release edit "$TAG" --draft=false --latest
           fi
       - name: Activate verified server package
