@@ -72,9 +72,9 @@ vec3 sampleScene(vec2 canvasDp) {
 vec3 frostedScene(vec2 canvasDp, float sigmaDp) {
   vec3 sum = vec3(0.0);
   float total = 0.0;
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 32; i++) {
     float f = float(i) + 0.5;
-    float r = sqrt(f / 12.0) * 2.1 * sigmaDp;
+    float r = sqrt(f / 32.0) * 2.1 * sigmaDp;
     float a = f * 2.39996323;
     float w = exp(-0.5 * (r * r) / max(sigmaDp * sigmaDp, 0.01));
     sum += sampleScene(canvasDp + r * vec2(cos(a), sin(a))) * w;

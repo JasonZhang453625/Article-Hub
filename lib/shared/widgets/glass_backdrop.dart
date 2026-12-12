@@ -1,8 +1,9 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 /// Shared 1x1 transparent image so FragmentShaders that declare a `sampler2D`
 /// always have a valid texture bound even when rendering tinted or overlay modes.
@@ -32,13 +33,8 @@ class GlassShaderTextures {
   }
 }
 
-/// Provides a clean, loop-free backdrop snapshot for clear refracting glass
-/// across all platforms (Android Impeller/Skia, iOS, Windows, macOS, Web).
-///
-/// Using `RenderRepaintBoundary.toImage` + `shaders/liquid_glass_surface.frag`
-/// guarantees identical optical refraction, screen-edge stability, and
-/// compositing inside `Opacity(...)` wrappers on every backend without
-/// `BackdropFilter(ImageFilter.shader)` viewport-clipping distortion.
+/// Shares the content painted behind glass controls without capturing the
+/// controls themselves. Only the first sampler per frame records the source.
 class GlassBackdropGroup extends StatefulWidget {
   final Widget child;
   final bool forceCapture;
@@ -48,7 +44,7 @@ class GlassBackdropGroup extends StatefulWidget {
     super.key,
     required this.child,
     this.forceCapture = false,
-    this.pixelRatio = 0.85,
+    this.pixelRatio = 1.5,
   });
 
   @override
@@ -58,6 +54,7 @@ class GlassBackdropGroup extends StatefulWidget {
 class _GlassBackdropGroupState extends State<GlassBackdropGroup> {
   late final GlassBackdropController _controller = GlassBackdropController(
     pixelRatio: widget.pixelRatio,
+    refreshOnPaint: widget.forceCapture,
   );
 
   @override
@@ -92,9 +89,8 @@ class GlassBackdropScope extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<GlassBackdropScope>()
       ?.controller;
 
-  static GlassBackdropController? maybeParentOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<GlassBackdropScope>()
-      ?.parent;
+  static GlassBackdropController? maybeParentOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassBackdropScope>()?.parent;
 
   static void invalidate(BuildContext context) {
     maybeOf(context)?.requestCapture();
@@ -107,93 +103,62 @@ class GlassBackdropScope extends InheritedWidget {
 
 class GlassBackdropController extends ChangeNotifier {
   final double pixelRatio;
+  final bool refreshOnPaint;
 
-  GlassBackdropController({this.pixelRatio = 0.85});
+  GlassBackdropController({this.pixelRatio = 1.5, this.refreshOnPaint = false});
 
   final GlobalKey boundaryKey = GlobalKey();
   ui.Image? _image;
-  Size _capturedSize = Size.zero;
-  bool _inFlight = false;
-  bool _pending = false;
+
+  bool _dirty = true;
   bool _disposed = false;
-  bool _failed = false;
-  DateTime? _lastCapture;
-  Timer? _throttleTimer;
+  bool _reportedFailure = false;
+  Duration? _lastFrame;
 
-  static const _minInterval = Duration(milliseconds: 64);
-
-  ui.Image? get image => _image;
-  Size get capturedSize => _capturedSize;
-
-  void requestCapture({bool immediate = false}) {
-    if (_disposed || _failed) return;
-    if (_inFlight) {
-      _pending = true;
-      return;
-    }
-    final now = DateTime.now();
-    final elapsed = _lastCapture == null
-        ? _minInterval
-        : now.difference(_lastCapture!);
-    if (!immediate && elapsed < _minInterval) {
-      _throttleTimer?.cancel();
-      _throttleTimer = Timer(_minInterval - elapsed, () {
-        if (!_disposed) _schedulePostFrame();
-      });
-      return;
-    }
-    _schedulePostFrame();
+  void requestCapture() {
+    if (_disposed) return;
+    _dirty = true;
+    notifyListeners();
   }
 
-  void _schedulePostFrame() {
-    if (_disposed || _inFlight || _pending) return;
-    _pending = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _capture());
-  }
-
-  Future<void> _capture() async {
-    if (_disposed || !_pending || _inFlight) return;
-    _pending = false;
-    final renderObject = boundaryKey.currentContext?.findRenderObject();
-    if (renderObject is! RenderRepaintBoundary ||
-        !renderObject.attached ||
-        !renderObject.hasSize ||
-        renderObject.size.isEmpty ||
-        renderObject.debugNeedsPaint) {
-      return;
+  /// Read during paint, after the source and before the glass overlay.
+  /// A moving lens also needs the current dock labels on animation frames
+  /// that have no scroll event. Static pages can reuse the previous image.
+  ui.Image? frameImage() {
+    if (_disposed) return null;
+    final binding = SchedulerBinding.instance;
+    final time = binding.currentFrameTimeStamp;
+    if (_lastFrame == time || (!_dirty && !refreshOnPaint)) return _image;
+    final source = boundaryKey.currentContext?.findRenderObject();
+    if (source is! RenderRepaintBoundary ||
+        !source.attached ||
+        !source.hasSize ||
+        source.size.isEmpty ||
+        (kDebugMode && source.debugNeedsPaint)) {
+      return null;
     }
-    _inFlight = true;
-    _lastCapture = DateTime.now();
     try {
-      final size = renderObject.size;
-      final next = await renderObject.toImage(pixelRatio: pixelRatio);
-      if (_disposed) {
-        next.dispose();
-        return;
-      }
-      final previous = _image;
+      final next = source.toImageSync(pixelRatio: pixelRatio);
+      final old = _image;
       _image = next;
-      _capturedSize = size;
-      notifyListeners();
-      if (previous != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+      _dirty = false;
+      _lastFrame = time;
+      if (old != null) {
+        binding.addPostFrameCallback((_) => old.dispose());
       }
     } catch (error) {
-      _failed = true;
-      debugPrint('Glass backdrop capture unavailable: $error');
-    } finally {
-      _inFlight = false;
-      if (_pending && !_disposed) {
-        _pending = false;
-        requestCapture();
+      if (!_reportedFailure) {
+        debugPrint('Glass backdrop unavailable: $error');
+        _reportedFailure = true;
       }
+      return null;
     }
+    return _image;
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _throttleTimer?.cancel();
     _image?.dispose();
     _image = null;
     super.dispose();
@@ -220,8 +185,18 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
   GlassBackdropController? _controller;
   GlassBackdropController? _parentController;
   Brightness? _lastBrightness;
+  MediaQueryData? _layout;
 
-  void _onParentUpdated() {
+  @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_invalidate);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller?.requestCapture();
+    });
+  }
+
+  void _invalidate() {
     _controller?.requestCapture();
   }
 
@@ -231,32 +206,38 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
     final next = GlassBackdropScope.maybeOf(context);
     final nextParent = GlassBackdropScope.maybeParentOf(context);
     final brightness = Theme.of(context).brightness;
+    final metrics = MediaQuery.of(context);
     final changed =
         next != _controller ||
         nextParent != _parentController ||
-        brightness != _lastBrightness;
+        brightness != _lastBrightness ||
+        metrics != _layout;
+    _layout = metrics;
     if (nextParent != _parentController) {
-      _parentController?.removeListener(_onParentUpdated);
-      nextParent?.addListener(_onParentUpdated);
+      _parentController?.removeListener(_invalidate);
+      nextParent?.addListener(_invalidate);
       _parentController = nextParent;
     }
     _controller = next;
     _lastBrightness = brightness;
     if (changed) {
-      _controller?.requestCapture(immediate: true);
+      _controller?.requestCapture();
     }
   }
 
   @override
   void dispose() {
-    _parentController?.removeListener(_onParentUpdated);
+    PaintingBinding.instance.systemFonts.removeListener(_invalidate);
+    _parentController?.removeListener(_invalidate);
     super.dispose();
   }
 
   @override
   void didUpdateWidget(GlassBackdropSource oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.repaintToken != widget.repaintToken) {
+    if (oldWidget.repaintToken != widget.repaintToken ||
+        (_controller?.refreshOnPaint == false &&
+            oldWidget.child != widget.child)) {
       _controller?.requestCapture();
     }
   }
@@ -267,10 +248,8 @@ class _GlassBackdropSourceState extends State<GlassBackdropSource> {
     if (controller == null) return widget.child;
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (notification is ScrollEndNotification) {
-          controller.requestCapture(immediate: true);
-        } else if (notification is ScrollUpdateNotification &&
-            (notification.scrollDelta?.abs() ?? 0) > 0.5) {
+        if (notification is ScrollEndNotification ||
+            notification is ScrollUpdateNotification) {
           controller.requestCapture();
         }
         return false;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,7 @@ import 'package:memora/shared/providers/home_navigation_provider.dart';
 import 'package:memora/shared/providers/passage_providers.dart';
 import 'package:memora/shared/providers/settings_providers.dart';
 import 'package:memora/shared/providers/user_guide_provider.dart';
+import 'package:memora/shared/widgets/glass_backdrop.dart';
 import 'package:memora/shared/widgets/glass_controls.dart';
 import 'package:memora/shared/widgets/glass_physics.dart';
 import 'package:memora/shared/widgets/glass_search_field.dart';
@@ -44,6 +46,56 @@ void main() {
       expect(glassRubberBand(-1000, 10), greaterThan(-10));
       expect(glassRubberBand(-1000, 10), lessThan(-9));
     });
+  });
+
+  testWidgets('glass shares a fresh backdrop each frame while scrolling', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      expect(await GlassShaderPrograms.loadSurface(), isNotNull);
+    });
+    final backdrop = _RecordingBackdrop();
+    addTearDown(backdrop.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GlassBackdropScope(
+          controller: backdrop,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GlassBackdropSource(
+                child: ListView.builder(
+                  itemExtent: 40,
+                  itemBuilder: (_, i) => Text('Row $i'),
+                ),
+              ),
+              for (final x in [12.0, 80.0])
+                Positioned(
+                  left: x,
+                  top: 12,
+                  child: const GlassSurface(child: SizedBox.square(dimension: 48)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    const frame = Duration(microseconds: 8333);
+    final drag = await tester.startGesture(tester.getCenter(find.byType(ListView)));
+    await drag.moveBy(const Offset(0, -40));
+    await tester.pump(frame);
+    for (final delta in [3.0, 0.25, 2.0]) {
+      final previous = backdrop.samples.last;
+      backdrop.samples.clear();
+      await drag.moveBy(Offset(0, -delta));
+      await tester.pump(frame);
+      expect(backdrop.samples, hasLength(2));
+      expect(backdrop.samples.first, isNotNull);
+      expect(backdrop.samples.first, isNot(same(previous)));
+      expect(backdrop.samples.last, same(backdrop.samples.first));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
   });
 
   group('GlassButton', () {
@@ -121,6 +173,34 @@ void main() {
     });
   });
 
+  testWidgets('bottom tabs select by shape and keep the same ink', (tester) async {
+    await _pumpShell(tester);
+    const icons = [
+      (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded),
+      (Icons.book_outlined, Icons.book_rounded),
+      (Icons.inbox_outlined, Icons.inbox_rounded),
+      (Icons.settings_outlined, Icons.settings_rounded),
+    ];
+    final nav = find.byType(GlassBottomNavigation);
+    for (var i = 0; i < icons.length; i++) {
+      if (i > 0) {
+        await tester.tap(find.byIcon(icons[i].$1));
+        await tester.pumpAndSettle();
+      }
+      for (var j = 0; j < icons.length; j++) {
+        final (outline, filled) = icons[j];
+        final icon = tester.element(find.byIcon(i == j ? filled : outline));
+        expect(IconTheme.of(icon).color, const Color(0xFF1B2027));
+        expect(find.byIcon(i == j ? outline : filled), findsNothing);
+      }
+      final tabs = tester.widget<GlassBottomNavigation>(nav);
+      for (final tab in tabs.destinations) {
+        final label = tester.widget<Text>(find.text(tab.label));
+        expect(label.style?.color, const Color(0xFF1B2027));
+      }
+    }
+  });
+
   testWidgets('dragging the lens selects the destination it lands on', (
     tester,
   ) async {
@@ -132,8 +212,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     await drag.moveTo(end);
     await tester.pump(const Duration(milliseconds: 16));
+    final lens = find.descendant(
+      of: find.byKey(GlassBottomNavigation.selectionKey),
+      matching: find.byType(GlassSurface),
+    );
+    expect(lens, findsOneWidget);
     await drag.up();
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      for (final surface in tester.widgetList<GlassSurface>(lens)) {
+        expect(surface.glowAmount, 0.0);
+      }
+    }
     await tester.pumpAndSettle();
+    expect(lens, findsNothing);
     expect(router.routeInformationProvider.value.uri.path, '/inbox');
   });
 
@@ -429,6 +521,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+}
+
+class _RecordingBackdrop extends GlassBackdropController {
+  final samples = <ui.Image?>[];
+
+  @override
+  ui.Image? frameImage() {
+    final image = super.frameImage();
+    samples.add(image);
+    return image;
+  }
 }
 
 class _EmptyArticleRepository implements ArticleRepository {

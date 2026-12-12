@@ -95,8 +95,8 @@ class _AppShellState extends ConsumerState<AppShell> {
         label: s.tabChat,
       ),
       _NavDest(
-        icon: Icons.library_books_outlined,
-        selectedIcon: Icons.library_books_rounded,
+        icon: Icons.book_outlined,
+        selectedIcon: Icons.book_rounded,
         label: s.tabKnowledge,
       ),
       _NavDest(

@@ -193,8 +193,10 @@ class GlassOptics {
   factory GlassOptics.clearButton({required bool dark, double press = 0.0}) {
     final pc = press.clamp(0.0, 1.0);
     return GlassOptics(
-      bevel: glassLerp(50.4, 62.0, pc),
-      refract: glassLerp(44.0, 37.0, pc),
+      bevel: glassLerp(54.0, 60.0, pc),
+      frostBlur: 0.66,
+      bendDepth: 1.17,
+      refract: glassLerp(37.0, 35.0, pc),
       dispersion: 0.12,
       tintCover: dark ? 0.34 : 0.24,
       saturation: 1.25,
@@ -215,7 +217,9 @@ class GlassOptics {
   factory GlassOptics.tintedButton({required bool dark, double press = 0.0}) {
     final pc = press.clamp(0.0, 1.0);
     return GlassOptics(
-      bevel: glassLerp(50.4, 62.0, pc),
+      bevel: glassLerp(54.0, 60.0, pc),
+      frostBlur: 0.66,
+      bendDepth: 1.17,
       refract: 0.0,
       dispersion: 0.0,
       tintCover: 1.0,
@@ -266,8 +270,8 @@ class GlassOptics {
       refract: 44.0,
       dispersion: 0.16,
       bendDepth: 1.25,
-      frostBlur: 2.2,
-      tintCover: dark ? 0.38 : 0.44,
+      frostBlur: 4.6,
+      tintCover: dark ? 0.38 : 0.60,
       saturation: 1.45,
       rim: dark ? 0.58 : 0.62,
       topRefl: 0.18,
@@ -308,24 +312,19 @@ class GlassOptics {
     );
   }
 
-  /// Traveling segmented lens (`glass-lens.tsx` scaled to `OPTION_UNITS = 80`).
-  /// Keeps real optical refraction, convex magnification, prismatic RGB
-  /// dispersion, and specular rim even at rest, then swells into full crystal-
-  /// clear magnifying glass while pressed, dragged, or gliding between tabs.
+  /// Magnify while moving and settle without color fringing on the labels.
   factory GlassOptics.lens({required double press, required bool dark}) {
     final pc = press.clamp(0.0, 1.0);
     return GlassOptics(
-      bevel: glassLerp(58.0, 82.0, pc),
-      refract: glassLerp(22.0, 54.0, pc),
-      dispersion: glassLerp(0.10, 0.28, pc),
-      magnify: glassLerp(0.06, 0.18, pc),
+      bevel: glassLerp(38.0, 60.0, pc),
+      refract: glassLerp(0.0, 30.0, pc),
+      dispersion: 0.0,
+      magnify: glassLerp(0.0, 0.135, pc),
       bendCurve: 1.45,
-      bendDepth: glassLerp(1.25, 1.60, pc),
-      frostBlur: 0.0,
-      tintCover: dark
-          ? glassLerp(0.10, 0.04, pc)
-          : glassLerp(0.09, 0.02, pc),
-      saturation: glassLerp(1.12, 1.34, pc),
+      bendDepth: glassLerp(0.8, 1.05, pc),
+      frostBlur: 0.72 * pc,
+      tintCover: dark ? glassLerp(0.10, 0.04, pc) : glassLerp(0.0, 0.02, pc),
+      saturation: 1.0,
       rim: glassLerp(0.56, 0.78, pc),
       topRefl: glassLerp(0.16, 0.30, pc),
       inner: glassLerp(0.06, 0.11, pc),
@@ -485,55 +484,43 @@ class _GlassSurfaceState extends State<GlassSurface> {
 
     Widget buildLayer() {
       if (_surfaceShader != null && GlassShaderTextures.blank != null) {
-        Widget paintCanvas(ui.Image? sceneImage) {
-          final hasScene =
-              widget.material == GlassMaterial.clear && sceneImage != null;
-          final mode = widget.material == GlassMaterial.tinted
-              ? 0.0
-              : (hasScene ? 1.0 : 2.0);
-          final painter = _GlassSurfacePainter(
-            shader: _surfaceShader!,
-            backdrop: backdrop,
-            sceneImage: sceneImage,
-            paintKey: _paintKey,
-            overflow: overflow,
-            optics: optics,
-            tint: tint,
-            surface: surfaceColor,
-            dark: dark,
-            mode: mode,
-            borderRadius: widget.borderRadius,
-            restHeight: widget.restHeight,
-            growX: widget.growX,
-            growY: widget.growY,
-            stretchX: widget.stretchX,
-            stretchY: widget.stretchY,
-            bodyShift: widget.bodyShift,
-            droplet: widget.droplet,
-            glowCenter: widget.glowCenter,
-            glowRadius: widget.glowRadius,
-            glowAmount: widget.glowAmount,
-            lightCenter: widget.lightCenter,
-            lightRadius: widget.lightRadius,
-            lightStrength: widget.lightStrength,
-            lightDir: widget.lightDir,
-            lightLean: widget.lightLean,
-          );
+        final hasScene = widget.material == GlassMaterial.clear && backdrop != null;
+        final mode = widget.material == GlassMaterial.tinted
+            ? 0.0
+            : (hasScene ? 1.0 : 2.0);
+        final painter = _GlassSurfacePainter(
+          shader: _surfaceShader!,
+          backdrop: hasScene ? backdrop : null,
+          paintKey: _paintKey,
+          overflow: overflow,
+          optics: optics,
+          tint: tint,
+          surface: surfaceColor,
+          dark: dark,
+          mode: mode,
+          borderRadius: widget.borderRadius,
+          restHeight: widget.restHeight,
+          growX: widget.growX,
+          growY: widget.growY,
+          stretchX: widget.stretchX,
+          stretchY: widget.stretchY,
+          bodyShift: widget.bodyShift,
+          droplet: widget.droplet,
+          glowCenter: widget.glowCenter,
+          glowRadius: widget.glowRadius,
+          glowAmount: widget.glowAmount,
+          lightCenter: widget.lightCenter,
+          lightRadius: widget.lightRadius,
+          lightStrength: widget.lightStrength,
+          lightDir: widget.lightDir,
+          lightLean: widget.lightLean,
+        );
 
-          return CustomPaint(
-            key: _paintKey,
-            painter: painter,
-            child: const SizedBox.expand(),
-          );
-        }
-
-        if (widget.material == GlassMaterial.clear && backdrop != null) {
-          return ListenableBuilder(
-            listenable: backdrop,
-            builder: (context, _) => paintCanvas(backdrop.image),
-          );
-        }
-        return paintCanvas(null);
+        return CustomPaint(
+          key: _paintKey,
+          painter: painter,
+          child: const SizedBox.expand(),
+        );
       }
 
       // Clean CSS-equivalent fallback before shaders load or in headless tests.
@@ -620,7 +607,6 @@ class PositionedFallbackGlass extends StatelessWidget {
 class _GlassSurfacePainter extends CustomPainter {
   final ui.FragmentShader shader;
   final GlassBackdropController? backdrop;
-  final ui.Image? sceneImage;
   final GlobalKey paintKey;
   final EdgeInsets overflow;
   final GlassOptics optics;
@@ -648,7 +634,6 @@ class _GlassSurfacePainter extends CustomPainter {
   const _GlassSurfacePainter({
     required this.shader,
     required this.backdrop,
-    required this.sceneImage,
     required this.paintKey,
     required this.overflow,
     required this.optics,
@@ -672,7 +657,7 @@ class _GlassSurfacePainter extends CustomPainter {
     required this.lightStrength,
     required this.lightDir,
     required this.lightLean,
-  });
+  }) : super(repaint: backdrop);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -692,7 +677,8 @@ class _GlassSurfacePainter extends CustomPainter {
     final outline = optics.outlineColor ?? (dark ? Colors.white : Colors.black);
     final lightStr = lightStrength * (dark ? 0.16 : 0.30);
 
-    var effectiveMode = mode;
+    final sceneImage = backdrop?.frameImage();
+    var effectiveMode = sceneImage == null && mode == 1.0 ? 2.0 : mode;
     var origin = Offset.zero;
     var sceneSize = const Size(1, 1);
     var xAxis = const Offset(1, 0);
@@ -716,7 +702,7 @@ class _GlassSurfacePainter extends CustomPainter {
           sceneSize = source.size;
           xAxis = ax;
           yAxis = ay;
-          samplerImage = sceneImage!;
+          samplerImage = sceneImage;
         } else {
           effectiveMode = 2.0;
         }
@@ -788,7 +774,7 @@ class _GlassSurfacePainter extends CustomPainter {
       ..setFloat(57, optics.bendCurve)
       ..setFloat(58, optics.frostBlur)
       ..setFloat(59, optics.bendDepth)
-      ..setImageSampler(0, samplerImage);
+      ..setImageSampler(0, samplerImage, filterQuality: FilterQuality.low);
 
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }

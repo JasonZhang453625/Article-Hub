@@ -86,10 +86,35 @@ class ChatInputBar extends StatelessWidget {
                       material: GlassMaterial.clear,
                       tooltip: s.chatTools,
                       onPressed: onOpenTools,
-                      child: const Icon(
-                        Icons.add_rounded,
-                        key: ValueKey('chat-tools-plus-icon'),
-                        size: 22,
+                      child: SizedBox.square(
+                        dimension: 36,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: dark
+                                  ? const [
+                                      Color(0xF01E2630),
+                                      Color(0xD91E2630),
+                                      Color(0x001E2630),
+                                    ]
+                                  : const [
+                                      Color(0xF0F7FAFC),
+                                      Color(0xD9F7FAFC),
+                                      Color(0x00F7FAFC),
+                                    ],
+                              stops: const [0, 0.46, 1],
+                            ),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.add_rounded,
+                              key: const ValueKey('chat-tools-plus-icon'),
+                              size: 32,
+                              color: dark ? Colors.white : const Color(0xFF101821),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),

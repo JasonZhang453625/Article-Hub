@@ -7,16 +7,8 @@ import '../../shared/widgets/glass_backdrop.dart';
 import '../../shared/widgets/glass_physics.dart';
 import '../../shared/widgets/glass_surface.dart';
 
-/// Floating Liquid Glass bottom navigation dock modeled directly on
-/// `GlassTabs` + `GlassLens` in liquidglass.onemorethink.dev:
-/// - Outer dock: frosted liquid glass capsule refracting scrolling content
-/// - At rest: crisp elevated selection pill beneath the active tab
-/// - On press, drag, or tab switch: smoothly morphs (`press` spring) into a
-///   crystal-clear magnifying liquid glass lens (`TRAVEL_W = 0.12`,
-///   `TRAVEL_H = 0.24`, `magnify: 0.14`, `refract: 37`, `dispersion: 0.12`)
-///   that glides across tabs on damped springs (`SPRINGS.slide` / `drag`),
-///   flashes a brief arrival glow (`GLOW_BRIEF`), and settles cleanly back into
-///   the resting pill with zero z-order popping or perpetual tickers.
+/// A frosted dock with a resting pill behind the selected icon and a
+/// magnifying lens above the row while pressing, dragging or switching tabs.
 class GlassBottomNavigation extends StatefulWidget {
   final int selectedIndex;
   final List<NavigationDestination> destinations;
@@ -47,13 +39,11 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
 
   final GlassSpring _x = GlassSpring(0.0);
   final GlassSpring _press = GlassSpring(0.0);
-  final GlassPressLightState _arrivalLight = GlassPressLightState();
 
   double _lastSlotWidth = 0.0;
   double _lastDockWidth = 0.0;
   bool _initialized = false;
   bool _pressed = false;
-  bool _wasTraveling = false;
   double? _dragX;
 
   @override
@@ -100,8 +90,6 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
     );
     _x.snap(target);
     _press.snap(0.0);
-    _arrivalLight.reset();
-    _wasTraveling = false;
   }
 
   void _wake() {
@@ -136,8 +124,6 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
     if (reduced) {
       _x.snap(targetCenter);
       _press.snap(0.0);
-      _arrivalLight.reset();
-      _wasTraveling = false;
       _ticker.stop();
       _lastTick = null;
       setState(() {});
@@ -155,16 +141,11 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
     // Stay open in full crystal-clear magnifying glass while pressed, dragged,
     // or >4% of a slot away from the destination.
     final traveling = !dragging && (_x.x - goalX).abs() > _lastSlotWidth * 0.04;
-    if (_wasTraveling && !traveling && !_pressed && !dragging) {
-      _arrivalLight.triggerBrief(Offset.zero, Size(_lastSlotWidth, 54.0));
-    }
-    _wasTraveling = traveling;
 
     final open = _pressed || dragging || traveling;
     final pMoving = _press.step(open ? 1.0 : 0.0, GlassSprings.press, dt);
-    final lMoving = _arrivalLight.step(dt, reducedMotion: false);
 
-    final moving = xMoving || pMoving || lMoving || open;
+    final moving = xMoving || pMoving || open;
     if (!moving && _ticker.isActive) {
       _ticker.stop();
       _lastTick = null;
@@ -178,9 +159,10 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
     _pressed = false;
     if (pos != null && slotWidth > 0) {
       final count = widget.destinations.length;
-      final physical = ((pos - _dockInset) / slotWidth)
-          .floor()
-          .clamp(0, count - 1);
+      final physical = ((pos - _dockInset) / slotWidth).floor().clamp(
+        0,
+        count - 1,
+      );
       final index = rtl ? count - 1 - physical : physical;
       if (index != widget.selectedIndex) {
         widget.onDestinationSelected(index);
@@ -199,12 +181,7 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
     final height = math.max(64.0, 38.0 + textScale * 2.0);
     final rtl = Directionality.of(context) == TextDirection.rtl;
 
-    final selectedColor = dark
-        ? const Color(0xFFFFFFFF)
-        : const Color(0xFF10273F);
-    final unselectedColor = dark
-        ? const Color(0xFF9FB2C0)
-        : const Color(0xFF556E7E);
+    final ink = dark ? Colors.white : const Color(0xFF1B2027);
     final restingPillColor = dark
         ? const Color(0xFF2B3947)
         : const Color(0xFFFFFFFF);
@@ -243,6 +220,8 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
             final centerX = reduceMotion ? targetCenter : _x.x;
             final p = reduceMotion ? 0.0 : _press.x.clamp(-0.12, 1.15);
             final pc = p.clamp(0.0, 1.0);
+            final restOpacity =
+                0.96 * (1 - Curves.easeOut.transform((pc / 0.46).clamp(0.0, 1.0)));
             final pillH = height - _dockInset * 2;
             final restLeft = (centerX - slotW * 0.5)
                 .clamp(
@@ -264,8 +243,7 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                     child: _GlassNavItem(
                       destination: widget.destinations[i],
                       selected: i == widget.selectedIndex,
-                      selectedColor: selectedColor,
-                      unselectedColor: unselectedColor,
+                      fg: ink,
                       onTap: () => widget.onDestinationSelected(i),
                     ),
                   ),
@@ -358,16 +336,14 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                           ),
                         ),
                       ),
-                      // Layer 1: Outer frosted dock (refracting the live page
-                      // behind it) + destination icons & labels, captured at
-                      // 2.5x resolution so the floating lens refracts and
-                      // magnifies both the dock colors and crisp tab labels.
+                      // The lens samples the dock and its labels together.
                       Positioned.fill(
                         child: GlassBackdropSource(
                           key: const ValueKey('glass-navigation-labels'),
                           repaintToken: Object.hash(
                             widget.selectedIndex,
                             count,
+                            pc > 0.01,
                             dark,
                           ),
                           child: GlassSurface(
@@ -382,15 +358,30 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                             borderRadius: 999.0,
                             restHeight: height,
                             canvasOverflow: EdgeInsets.zero,
-                            child: itemsRow,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Positioned(
+                                  left: targetCenter - slotW / 2,
+                                  top: _dockInset,
+                                  bottom: _dockInset,
+                                  width: slotW,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: restingPillColor.withValues(
+                                        alpha: restOpacity,
+                                      ),
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                  ),
+                                ),
+                                itemsRow,
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      // Layer 2: Always-live refracting Liquid Glass lens pill
-                      // over the active tab. At rest it sits cleanly over the
-                      // selected tab with subtle bevel refraction & specular
-                      // rim; on press, drag, or switch it swells (+12% W,
-                      // +35% H) into full crystal-clear magnifying glass.
+                      // At rest keep the labels sharp, without a second glass layer.
                       Positioned(
                         key: GlassBottomNavigation.selectionKey,
                         left: lensLeft,
@@ -398,27 +389,29 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
                         width: reduceMotion ? slotW : lensW,
                         height: reduceMotion ? pillH : lensH,
                         child: IgnorePointer(
-                          child: GlassSurface(
-                            material: GlassMaterial.clear,
-                            optics: GlassOptics.lens(press: pc, dark: dark),
-                            tintColor: restingPillColor,
-                            surfaceColor: dark
-                                ? const Color(0xFF1B242E)
-                                : const Color(0xFFF3F6F9),
-                            borderRadius: 999.0,
-                            restHeight: pillH,
-                            glowCenter: _arrivalLight.glowLocal,
-                            glowRadius: _arrivalLight.glowRadius,
-                            glowAmount: _arrivalLight.glowAmount,
-                            preferBackdropSnapshot: true,
-                            canvasOverflow: const EdgeInsets.fromLTRB(
-                              16,
-                              14,
-                              16,
-                              24,
-                            ),
-                            child: const SizedBox.expand(),
-                          ),
+                          child: pc < 0.01
+                              ? const SizedBox.shrink()
+                              : GlassSurface(
+                                  material: GlassMaterial.clear,
+                                  optics: GlassOptics.lens(
+                                    press: pc,
+                                    dark: dark,
+                                  ),
+                                  tintColor: restingPillColor,
+                                  surfaceColor: dark
+                                      ? const Color(0xFF1B242E)
+                                      : const Color(0xFFF3F6F9),
+                                  borderRadius: 999.0,
+                                  restHeight: pillH,
+                                  preferBackdropSnapshot: true,
+                                  canvasOverflow: const EdgeInsets.fromLTRB(
+                                    16,
+                                    14,
+                                    16,
+                                    24,
+                                  ),
+                                  child: const SizedBox.expand(),
+                                ),
                         ),
                       ),
                     ],
@@ -436,21 +429,18 @@ class _GlassBottomNavigationState extends State<GlassBottomNavigation>
 class _GlassNavItem extends StatelessWidget {
   final NavigationDestination destination;
   final bool selected;
-  final Color selectedColor;
-  final Color unselectedColor;
+  final Color fg;
   final VoidCallback onTap;
 
   const _GlassNavItem({
     required this.destination,
     required this.selected,
-    required this.selectedColor,
-    required this.unselectedColor,
+    required this.fg,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? selectedColor : unselectedColor;
     final iconWidget = (selected && destination.selectedIcon != null)
         ? destination.selectedIcon!
         : destination.icon;

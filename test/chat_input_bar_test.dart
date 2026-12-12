@@ -14,6 +14,7 @@ void main() {
   ) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);
+    var toolsOpened = 0;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -25,7 +26,7 @@ void main() {
               loading: false,
               s: LocaleStrings.of(0),
               onSend: () {},
-              onOpenTools: () {},
+              onOpenTools: () => toolsOpened++,
             ),
           ),
         ),
@@ -36,10 +37,13 @@ void main() {
     final send = find.byKey(const ValueKey('chat-send-button'));
     expect(tester.getSize(tools), tester.getSize(send));
     expect(tester.getSize(tools), const Size.square(48));
-    expect(
-      tester.getCenter(find.byKey(const ValueKey('chat-tools-plus-icon'))).dx,
-      tester.getCenter(tools).dx,
-    );
+    final plus = find.byKey(const ValueKey('chat-tools-plus-icon'));
+    expect(tester.getCenter(plus), tester.getCenter(tools));
+    expect(tester.widget<Icon>(plus).size, 32);
+    expect(tester.widget<Icon>(plus).color, const Color(0xFF101821));
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(toolsOpened, 1);
   });
 
   testWidgets('renders selected image and file drafts with remove actions', (
