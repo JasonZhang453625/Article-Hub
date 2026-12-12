@@ -83,11 +83,27 @@ version="${2:-}"
 [[ -n "$command" && -n "$version" ]] || usage
 validate_version "$version"
 
+# Keep a slow or retried job from moving an existing channel backwards.
+check_channel() {
+  [[ -f "$ROOT/latest.json" ]] || return 0
+  local current next
+  current=$(jq -er '.version' "$ROOT/latest.json")
+  validate_version "$current"
+  next=$(printf '%s\n' "$current" "$version" | sort -V | tail -n 1)
+  [[ "$next" == "$version" ]] || { echo "refusing release downgrade" >&2; exit 66; }
+}
+
 case "$command" in
   prepare)
     [[ $# -eq 2 ]] || usage
-    install -d -m 0750 "$INCOMING_ROOT/$version"
-    rm -f "$INCOMING_ROOT/$version/app-release.apk" "$INCOMING_ROOT/$version/latest.json"
+    check_channel
+    incoming="$INCOMING_ROOT/$version"
+    install -d -m 0750 "$incoming"
+    # Never hard-link the published APK. rsync updates a private copy and
+    # can resume a previous partial transfer of this exact version.
+    if [[ ! -e "$incoming/app-release.apk" && -f "$ROOT/latest.apk" ]]; then
+      cp --reflink=auto -- "$ROOT/latest.apk" "$incoming/app-release.apk"
+    fi
     ;;
 
   verify)
@@ -99,6 +115,10 @@ case "$command" in
     [[ $# -eq 4 ]] || usage
     validate_release "$version" "$3" "$4"
 
+    mkdir -p "$ROOT"
+    exec 9>"$ROOT/.activate.lock"
+    flock -w 30 9
+    check_channel
     incoming="$INCOMING_ROOT/$version"
     release_dir="$ROOT/releases/v$version"
     release_name="Memora-v$version.apk"
@@ -128,7 +148,7 @@ case "$command" in
     mv -f "$temp_manifest" "$ROOT/latest.json"
     trap - EXIT
     rm -f "$incoming/app-release.apk" "$incoming/latest.json"
-    rmdir "$incoming"
+    rmdir --ignore-fail-on-non-empty "$incoming"
     ;;
 
   *)

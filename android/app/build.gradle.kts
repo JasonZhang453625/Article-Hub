@@ -52,7 +52,10 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // CI signs the verified artifact on an isolated runner.
+            if (System.getenv("MEMORA_UNSIGNED_APK") != "true") {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 }

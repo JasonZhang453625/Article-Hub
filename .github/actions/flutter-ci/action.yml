@@ -1,0 +1,19 @@
+name: Flutter CI
+description: Restore trusted SDK and package caches, then install locked dependencies
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      with:
+        channel: stable
+        flutter-version: '3.41.4'
+        cache: true
+        pub-cache: true
+        cache-key: memora-flutter-3.41.4-linux-x64
+        pub-cache-key: memora-pub-3.41.4-${{ hashFiles('pubspec.lock') }}
+    - shell: bash
+      run: flutter pub get --enforce-lockfile
